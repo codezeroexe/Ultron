@@ -1,0 +1,6 @@
+[project]
+name = "ultron-tts"
+version = "0.1.0"
+description = "Separate env for the Qwen3-TTS worker (mlx-audio 0.5.x needs transformers 5, the bot env pins 4.x)"
+requires-python = ">=3.12"
+dependencies = ["mlx-audio==0.5.9", "numpy"]

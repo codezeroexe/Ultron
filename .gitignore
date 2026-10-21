@@ -1,0 +1,22 @@
+# Re-include everything: the global ignore (~/.config/git/ignore) has **/*
+!*
+!**/
+
+# Python envs and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets and local overrides
+.env
+
+# Logs
+*.log
+
+# Generated audio and experiments
+talker/samples/
+expressive-test/
+
+# Web client deps
+node_modules/
+.DS_Store
