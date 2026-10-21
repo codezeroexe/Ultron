@@ -19,8 +19,8 @@ WORKSPACE = (Path(__file__).resolve().parents[2] / "files").resolve()  # worker/
 LOG = Path.home() / ".strings" / "log.jsonl"
 DIALOG_SECS = 120
 
-SAFE_TOOLS = {"Read", "Glob", "Grep", "WebSearch", "WebFetch", "TodoWrite", "Task", "Agent"}
-# ponytail: WebFetch can leak data in a URL; once Google data reaches the worker, gate network tools after private reads.
+# WebFetch is not here: a worker fooled by injected text could leak file contents inside a URL.
+SAFE_TOOLS = {"Read", "Glob", "Grep", "WebSearch", "TodoWrite", "Task", "Agent", "ToolSearch"}  # ToolSearch only loads tool definitions
 SAFE_BASH = {"ls", "pwd", "date", "cal", "whoami", "echo", "head", "tail", "wc", "file", "which",
              "uname", "sw_vers", "uptime", "df", "du", "mdfind", "grep", "cat"}
 SHELL_META = re.compile(r"[;&|<>$`(){}\\\n*?~!#]")  # no chaining, redirects, expansion or globbing
