@@ -144,3 +144,10 @@ Update (same day): Claude is the builder, not the user. Build goes from 5 to 7, 
   - Persona rewritten for plain everyday speech: contractions, one to three sentences, a list of banned jargon, philosophy only to land a point, rephrase simply when the user is lost, no guessing about weather, news or itself. Six example exchanges (original lines). On the user's real questions: 13 words per reply on average (often 40+ before), no jargon.
   - Voice processing replaced with generic film-AI processing: a detuned doubled layer (+9 cents, 12 ms, 0.28), a faint comb-filter ring (5 ms, 0.10), low-end weight, and a short Schroeder reverb (0.07) in place of the noise impulse. Moods roughly doubled (speed -12% to +10%, pitch -0.8 to +0.5 semitones) with textures per mood (cold more metallic, amused brighter). The user picked v7b (medium).
   - Cost: Kokoro plus processing takes about 0.45-0.5 s per sentence (up from 0.3 s).
+
+### Voice v8: acting layer (2026-10-21)
+- Measured a 9-minute film clip (downloaded, analysed, deleted): lean words ~+3.6 st and 1.6x longer but only ~1 dB louder; stress early in the line, often on I/you/this; level line endings; ~0.9 s between phrases; the word after a pause is the punch.
+- `talker/server/prosody.py` edits Kokoro's own predicted phoneme lengths and pitch curve before audio is rendered (no splicing). Markup from the talker: `*word*` = lean, `...` = dramatic pause.
+- Persona teaches the markup; talker follows it reliably in tests.
+- Mood pitch now applied in-model (no phase-vocoder smear); bass balanced per mood; reverb ducks under speech. Fixed muddy cold/slow lines.
+- Cost: about 0.2 s more render time per sentence.
