@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultron</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#E8E6DF;--dim:#888780;--soft:#B4B2A9;--red:#F7C1C1;--amber:#FAC775;--green:#97C459}
+html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"Geist Mono",ui-monospace,monospace;overflow:hidden}
+.bg{position:fixed;inset:-6%;background:#141413 url(/api/wallpaper) center/cover;filter:blur(38px) brightness(.42) saturate(1.2)}
+.vig{position:fixed;inset:0;background:radial-gradient(ellipse at 42% 45%,rgba(0,0,0,0) 30%,rgba(0,0,0,.55) 100%)}
+#big{position:fixed;left:40%;top:40%;transform:translate(-50%,-50%);height:min(66vh,58vw);aspect-ratio:1}
+.hd{position:fixed;top:3vh;left:2.4vw;font-size:13px;letter-spacing:.18em;color:var(--soft)}
+.hd span{letter-spacing:.02em;margin-left:1.2em;padding:.2em .7em;border:1px solid rgba(255,255,255,.2);border-radius:99px;color:var(--red)}
+.tr{position:fixed;top:3vh;right:2.4vw;font-size:13px;color:var(--dim);text-align:right;line-height:1.6}
+.talk{position:fixed;left:8vw;width:64vw;top:75vh;text-align:center}
+.you{font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;color:var(--dim);min-height:1.5em}
+.line{margin-top:.6em;font-weight:300;font-size:clamp(16px,1.7vw,26px);line-height:1.45;min-height:1.5em}
+.line i{color:var(--red);font-style:normal;font-weight:500}
+.card{position:fixed;right:2.4vw;width:min(23vw,360px);border-radius:14px;padding:16px 18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12.5px;line-height:1.55}
+.card h4{margin:0 0 .6em;font-weight:500;font-size:1em;letter-spacing:.12em;color:var(--soft)}
+.empty{color:var(--dim)}
+.task{padding:.55em 0;border-top:1px solid rgba(255,255,255,.08)}.task:first-of-type{border:0}
+.task .t{display:flex;justify-content:space-between;gap:1em}.task .t span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.task .s{color:var(--dim);padding-left:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.task .s.now{color:var(--amber)}
+.task .r{color:var(--soft);padding-left:1.2em;margin-top:.3em}
+#strings>div{display:flex;gap:.7em;align-items:center;padding:.25em 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dot{width:.55em;height:.55em;border-radius:50%;flex:none}
+.mic{position:fixed;left:2.4vw;bottom:5vh;display:flex;gap:3px;align-items:flex-end;height:26px}
+.mic b{width:3px;background:#F09595;border-radius:2px;height:20%}
+#wake{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(0,0,0,.35);cursor:pointer;font-size:14px;letter-spacing:.12em;color:var(--soft);z-index:5}
+#wake b{font-weight:400;font-size:12px;color:var(--dim);letter-spacing:0}
+</style></head><body>
+<div class="bg" id="bg"></div><div class="vig"></div>
+<div class="hd">ULTRON<span id="hd">asleep</span></div>
+<div class="tr"><span id="clock"></span><br>space · mute</div>
+<canvas id="big" width="900" height="900"></canvas>
+<div class="talk"><div class="you" id="you"></div><div class="line" id="line"></div></div>
+<div class="card" style="top:9vh"><h4>TASKS</h4><div id="tasks"><div class="empty">Nothing running.</div></div></div>
+<div class="card str" style="top:58vh"><h4>STRINGS</h4><div id="strings"><div class="empty">No decisions yet.</div></div></div>
+<div class="mic" id="mic"></div>
+<div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
+<script src="orb.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const orb = new Orb($("big"), .28); orb.ext = 0;
+let mood = "calm", state = "idle", muted = false, micTrack = null, dc = null;
+const setHd = () => $("hd").textContent = `${mood} · ${muted ? "muted" : state === "speak" ? "speaking" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
+const setState = s => { state = s; orb.state = Object.values(tasks).some(t => t.status === "running") && s !== "speak" ? "task" : s; setHd(); };
+const fmt = s => s.replace(/\[(\w+)\]\s*/g, "").replace(/\*([^*]+)\*/g, "<i>$1</i>");
+const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+setInterval(() => $("clock").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + now(), 1000);
+
+// ---- tasks card (from server messages) ----
+const tasks = {};
+function drawTasks() {
+  const ids = Object.keys(tasks).sort((a, b) => b - a).slice(0, 4);
+  $("tasks").innerHTML = ids.length ? ids.map(id => { const t = tasks[id];
+    const col = t.status === "running" ? "var(--amber)" : t.status === "done" ? "var(--green)" : "#F09595";
+    const steps = t.status === "running" ? t.steps.slice(-3).map((s, i, a) => `<div class="s ${i === a.length - 1 ? "now" : ""}">· ${esc(s)}</div>`).join("") : "";
+    const res = t.result ? `<div class="r">${esc(t.result.slice(0, 140))}${t.result.length > 140 ? "…" : ""}</div>` : "";
+    return `<div class="task"><div class="t"><span>${esc(t.brief)}</span><span style="color:${col}">${t.status === "running" ? "running" : t.status + " " + t.time}</span></div>${steps}${res}</div>`; }).join("")
+    : `<div class="empty">Nothing running.</div>`;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function onTask(e) {
+  const t = tasks[e.id] ||= { brief: e.brief, steps: [], status: "running" };
+  t.status = e.status;
+  if (e.step && e.step !== "starting") t.steps.push(e.step);
+  if (e.result) { t.result = e.result; t.time = now(); }
+  drawTasks(); setState(state === "task" ? "listen" : state);
+}
+
+// ---- Strings card (poll the gate log) ----
+const DOT = { allow: "#97C459", approved: "#378ADD", deny: "#E24B4A" };
+async function pollStrings() {
+  try { const rows = await (await fetch("/api/strings")).json();
+    if (rows.length) $("strings").innerHTML = rows.map(r => { const k = r.decision === "deny" ? "deny" : r.reason === "approved by user" ? "approved" : "allow";
+      const how = k === "deny" ? "blocked" : k === "approved" ? "you approved" : "auto";
+      return `<div><i class="dot" style="background:${DOT[k]}"></i>${esc(r.tool.split("__").pop())} · ${how}</div>`; }).join("");
+  } catch {}
+}
+setInterval(pollStrings, 3000); pollStrings();
+
+// ---- mic level bars ----
+const bars = []; for (let i = 0; i < 14; i++) bars.push($("mic").appendChild(document.createElement("b")));
+
+// ---- RTVI messages from the bot ----
+let replyText = "";
+function onMessage(m) {
+  if (m.label !== "rtvi-ai") return;
+  const d = m.data || {};
+  switch (m.type) {
+    case "user-started-speaking": setState("listen"); break;
+    case "user-transcription": if (d.final) { $("you").textContent = d.text; } break;
+    case "bot-llm-started": replyText = ""; break;
+    case "bot-tts-text": replyText += (replyText ? " " : "") + d.text; $("line").innerHTML = fmt(replyText); break;
+    case "bot-started-speaking": setState("speak"); break;
+    case "bot-stopped-speaking": setState("listen"); break;
+    case "server-message":
+      if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
+      else if (d.type === "task") onTask(d);
+      break;
+  }
+}
+
+// ---- connect: plain WebRTC to Pipecat's SmallWebRTC endpoint ----
+async function wake() {
+  $("wake").remove();
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  micTrack = mic.getAudioTracks()[0];
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  dc = pc.createDataChannel("chat", { ordered: true });
+  pc.addTransceiver(micTrack, { direction: "sendrecv" });
+  const ac = new AudioContext(), player = new Audio(); player.autoplay = true;
+  const level = (an, buf) => { an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += ((v - 128) / 128) ** 2; return Math.sqrt(s / buf.length); };
+  const micAn = ac.createAnalyser(); ac.createMediaStreamSource(mic).connect(micAn); const micBuf = new Uint8Array(micAn.fftSize);
+  let botAn = null, botBuf = null;
+  pc.ontrack = e => { player.srcObject = e.streams[0] || new MediaStream([e.track]);
+    botAn = ac.createAnalyser(); ac.createMediaStreamSource(player.srcObject).connect(botAn); botBuf = new Uint8Array(botAn.fftSize); };
+  dc.onopen = () => {
+    dc.send(JSON.stringify({ label: "rtvi-ai", type: "client-ready", id: crypto.randomUUID(), data: { version: "1.0.0", about: { library: "ultron-presence", library_version: "1" } } }));
+    setInterval(() => dc.readyState === "open" && dc.send("ping: " + Date.now()), 1000);
+    setState("listen");
+  };
+  dc.onmessage = e => { try { onMessage(JSON.parse(e.data)); } catch {} };
+  pc.onconnectionstatechange = () => { if (["failed", "closed", "disconnected"].includes(pc.connectionState)) { state = "idle"; $("hd").textContent = "disconnected · reload to reconnect"; } };
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise(r => { if (pc.iceGatheringState === "complete") r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && r(); setTimeout(r, 1500); });
+  const answer = await (await fetch("/api/offer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sdp: pc.localDescription.sdp, type: "offer" }) })).json();
+  await pc.setRemoteDescription(answer);
+  (function meter() {
+    const ml = muted ? 0 : level(micAn, micBuf);
+    bars.forEach(b => b.style.height = Math.min(100, 12 + ml * 900 * (0.5 + Math.random())) + "%");
+    orb.ext = botAn ? level(botAn, botBuf) * 4 : 0;
+    requestAnimationFrame(meter);
+  })();
+}
+$("wake").onclick = () => wake().catch(err => { $("hd").textContent = "couldn't connect: " + err.message; });
+addEventListener("keydown", e => { if (e.code === "Space" && micTrack) { e.preventDefault(); muted = !muted; micTrack.enabled = !muted; setHd(); } });
+(function draw(t) { orb.draw(t / 1000); requestAnimationFrame(draw); })(0);
+</script></body></html>

@@ -13,7 +13,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "pipecat", "src"))
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+import json
+import subprocess
 from pipecat_ai_small_webrtc_prebuilt.frontend import SmallWebRTCPrebuiltUI
 from pipecat.observers.loggers.user_bot_latency_log_observer import UserBotLatencyLogObserver
 from loguru import logger
@@ -36,6 +39,8 @@ from pipecat.transports.network.webrtc_connection import IceServer, SmallWebRTCC
 from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
 
 from tts_mlx_isolated import TTSMLXIsolated
+from tasks import TaskRunner
+from taskmarker import TaskMarker
 
 load_dotenv(override=True)
 
@@ -110,6 +115,11 @@ async def run_bot(webrtc_connection):
     #
     rtvi = RTVIProcessor(config=RTVIConfig(config=[]))
 
+    # Background tasks: the talker writes [task: ...]; the marker starts a Claude worker run and reports back.
+    marker = TaskMarker()
+    task_runner = TaskRunner(marker.on_task_event)
+    marker.runner = task_runner
+
     pipeline = Pipeline(
         [
             transport.input(),
@@ -117,6 +127,7 @@ async def run_bot(webrtc_connection):
             rtvi,
             context_aggregator.user(),
             llm,
+            marker,
             tts,
             transport.output(),
             context_aggregator.assistant(),
@@ -133,6 +144,8 @@ async def run_bot(webrtc_connection):
         idle_timeout_secs=None,  # an assistant left open shouldn't hang up after 5 min of silence
     )
 
+    marker.queue = task.queue_frames
+
     @rtvi.event_handler("on_client_ready")
     async def on_client_ready(rtvi):
         await rtvi.set_bot_ready()
@@ -143,6 +156,7 @@ async def run_bot(webrtc_connection):
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Client disconnected, ending session")
+        task_runner.cancel_all()  # ponytail: tasks die with the session; keep them alive once the menu-bar app reconnects
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)
@@ -150,12 +164,31 @@ async def run_bot(webrtc_connection):
     await runner.run(task)
 
 
-app.mount("/client", SmallWebRTCPrebuiltUI)
+app.mount("/client", SmallWebRTCPrebuiltUI)  # Pipecat's test page, kept as a fallback
+app.mount("/ui", StaticFiles(directory=Path(__file__).parent / "ui", html=True), name="ui")  # presence view
 
 
 @app.get("/", include_in_schema=False)
 async def root():
-    return RedirectResponse(url="/client/")
+    return RedirectResponse(url="/ui/")
+
+
+@app.get("/api/strings", include_in_schema=False)
+async def strings_log():
+    """Last five Strings gate decisions, newest first, for the presence view."""
+    log = Path.home() / ".strings" / "log.jsonl"
+    if not log.exists():
+        return []
+    rows = [json.loads(line) for line in log.read_text().splitlines()[-5:] if line.strip()]
+    return [{"tool": r["tool"], "decision": r["decision"], "reason": r["reason"]} for r in reversed(rows)]
+
+
+@app.get("/api/wallpaper", include_in_schema=False)
+async def wallpaper():
+    """The current desktop picture, blurred behind the presence view. Read live, never copied into the repo."""
+    out = subprocess.run(["osascript", "-e", 'tell application "System Events" to get picture of desktop 1'],
+                         capture_output=True, text=True, timeout=5).stdout.strip()
+    return FileResponse(out) if out and Path(out).is_file() else RedirectResponse("/ui/")
 
 
 @app.post("/api/offer")

@@ -159,3 +159,10 @@ Update (same day): Claude is the builder, not the user. Build goes from 5 to 7, 
 - Live dialogs: Approve let `mkdir` run (logged "approved by user"); Deny blocked it and the worker did not retry.
 - Fixed: WebFetch now needs an Approve click (a fooled worker could have leaked file contents inside a URL). ToolSearch is safe-listed since it only loads tool definitions. WebSearch stays unasked. Offline suite 32/32; live run confirmed.
 - Open: the worker's replies sometimes pick up the user's global CLAUDE.md style (caveman); `--setting-sources project` does not stop it.
+
+### M3: talker plus worker wired together (2026-10-21)
+- The talker model makes no native tool calls (and faked results), so it writes `[task: brief]` at the end of a reply instead. `talker/server/taskmarker.py` strips the marker before TTS, starts the task and later injects a TASK REPORT message so the talker announces the result at the next gap.
+- `talker/server/tasks.py` runs `worker/ask.sh` with stream-json, so each tool call becomes a progress step for the UI. Tasks run in the background; the talker keeps talking.
+- Presence view at `/` (`talker/server/ui/`): plain WebRTC client, the orb driven by real audio, live captions, task card from server messages, Strings card from `~/.strings/log.jsonl`, current wallpaper blurred behind. Pipecat's test page stays at `/client`.
+- `test_e2e.py`: a fake client speaks a recorded request over WebRTC; passes (heard, task started, finished, reported, marker never spoken). Report is announced ~3-5 s after the task ends.
+- Open: browser client untested with a real mic (the built-in pane blocks microphones); tasks are cancelled when the client disconnects.
