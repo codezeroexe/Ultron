@@ -187,7 +187,7 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - Tried and dropped, no measurable gain: a cheaper glow without blur() filters, batching the dots into a few fills, removing the cards' CSS blur. The cost is redrawing a large Retina canvas over the glass each frame, not the number of draw calls. If the full view ever runs warm: WebGL drawing, or a lower idle frame rate there.
 - Builds are signed with a local self-signed identity, "Ultron Local Signing" (login keychain, 10 years), so macOS keeps the mic permission across rebuilds. Setup in `mac/README.md`; build.sh falls back to ad-hoc if it is missing.
 - Test hook: distributed notification `dev.ultron.mode` with "full", "orb", "show" or "hide" (used for the measurements).
-- Not yet confirmed by the user: no mic prompt after the next rebuild.
+- The certificate also had to be trusted for code signing (the user ran `security add-trusted-cert`): with an untrusted certificate macOS still asked for the mic after every rebuild. Confirmed by the user: no mic prompt after a rebuild.
 
 ### 0.7-alpha: The Legion
 Goal: Ultron feels like it commands an army of AI units instead of doing the work itself.

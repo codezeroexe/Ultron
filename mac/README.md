@@ -15,6 +15,9 @@ printf '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=U
 openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/u.key -out /tmp/u.pem -days 3650 -config /tmp/u.cfg
 openssl pkcs12 -export -inkey /tmp/u.key -in /tmp/u.pem -name "Ultron Local Signing" -out /tmp/u.p12 -passout pass:x
 security import /tmp/u.p12 -k ~/Library/Keychains/login.keychain-db -P x -T /usr/bin/codesign && rm /tmp/u.key /tmp/u.p12
+# Trust it for code signing only (asks for your password). Without this, macOS still asks for the mic after
+# every rebuild: it remembers permissions per build for apps signed by an untrusted certificate.
+security add-trusted-cert -r trustRoot -p codeSign -k ~/Library/Keychains/login.keychain-db /tmp/u.pem
 ```
 
 Launch starts `talker/run.sh` (or attaches if localhost:7860 already answers; an attached backend is never stopped).
