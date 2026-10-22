@@ -235,8 +235,7 @@ async def run_bot(webrtc_connection):
     @rtvi.event_handler("on_client_ready")
     async def on_client_ready(rtvi):
         await rtvi.set_bot_ready()
-        # Kick off the conversation
-        await task.queue_frames([context_aggregator.user().get_context_frame()])
+        # No spoken greeting: the page's summon animation and chirp say Ultron is on.
         while PENDING:  # results that finished while no page was connected: report them in this session
             await marker.on_task_event(PENDING.pop(0))
 
