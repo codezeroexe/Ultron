@@ -43,6 +43,9 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private let web: WKWebView
     private let glass = NSGlassEffectView()  // background only; the page sits above it, so the glass can morph freely
     private let container = NSView()
+    /// Our own dark tint over the glass. The glass's tintColor only shows while the window has keyboard focus,
+    /// so the orb flipped between dark and light; this layer looks the same either way.
+    private let dim = NSView()
     private let drag = ClickView()
     private let close = NSButton()
     private let quit = NSButton()
@@ -77,10 +80,11 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.contentView = container
         glass.cornerRadius = Self.orbSize.width / 2
-        glass.tintColor = NSColor(calibratedWhite: 0.08, alpha: 0.3)  // lightly dark glass, same for the orb and the full view
+        dim.wantsLayer = true
+        dim.layer?.backgroundColor = NSColor(calibratedWhite: 0.06, alpha: 0.38).cgColor
         web.wantsLayer = true
         web.layer?.masksToBounds = true
-        for v in [glass, web, drag] as [NSView] { container.addSubview(v) }
+        for v in [glass, dim, web, drag] as [NSView] { container.addSubview(v) }
 
         // Close button for full mode (top left, like a window's close button): shrinks back to the orb.
         close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")
@@ -146,9 +150,10 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private func settle(_ frame: NSRect) {
         panel.setFrame(frame, display: true)
         let b = container.bounds
-        for v in [glass, web, drag] as [NSView] { v.frame = b }
+        for v in [glass, dim, web, drag] as [NSView] { v.frame = b }
         let r = full ? 18 : Self.orbSize.width / 2
         glass.cornerRadius = r
+        dim.layer?.cornerRadius = r
         web.layer?.cornerRadius = r
         close.setFrameOrigin(NSPoint(x: 18, y: b.height - 40))
         quit.setFrameOrigin(NSPoint(x: 46, y: b.height - 40))
@@ -174,6 +179,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.setFrame(screen, display: false)
         let local = { (r: NSRect) in r.offsetBy(dx: -screen.minX, dy: -screen.minY) }
         glass.frame = local(from)
+        dim.frame = glass.frame
         web.alphaValue = 1
         let dur = f ? 0.46 : 0.38
         let o = orbFrame()  // the corner bubble in page pixels (top-left origin)
@@ -199,6 +205,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         glass.frame = NSRect(x: mix(m.from.minX, m.to.minX), y: mix(m.from.minY, m.to.minY),
                              width: mix(m.from.width, m.to.width), height: mix(m.from.height, m.to.height))
         glass.cornerRadius = mix(m.r0, m.r1)
+        dim.frame = glass.frame
+        dim.layer?.cornerRadius = glass.cornerRadius
         guard t >= 1 else { return }
         morph = nil
         link?.invalidate()
@@ -214,7 +222,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.panel.invalidateShadow() }
         close.isHidden = !full
         quit.isHidden = !full
-        if full { panel.makeKey() }
+        if full { panel.makeKey() } else if panel.isKeyWindow { panel.resignKey() }  // the orb never keeps focus
     }
 
     /// cubic-bezier(0.32, 0.72, 0, 1): quick start, long soft landing.
@@ -241,6 +249,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     // Page just (re)loaded: it starts in orb mode with the mic off, so re-apply ours.
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         if full { js("ultron.setMode('full')") }
+        js("ultron.setVisible(\(panel.isVisible))")
         page.mic = false
         onState?()
     }

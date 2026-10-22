@@ -14,7 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: key)
             i.target = self; menu.addItem(i); return i
         }
-        talk = add("Mic: ⌥ Space", #selector(noop))  // the hotkey is the only way to turn the mic on
+        talk = add("Mic: ⌥ Space", #selector(noop))
+        _ = add("Full view: ⌥ ⇧ Space", #selector(noop)).isEnabled = false  // the hotkey is the only way to turn the mic on
         talk.isEnabled = false
         presence = add("Show presence", #selector(togglePanel))
         corner = add("Orb at top", #selector(toggleCorner))
@@ -29,27 +30,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
 
         let hk = Hotkey.register()
-        backend.note(hk == noErr ? "hotkey ⌥ Space registered" : "hotkey ⌥ Space NOT registered (status \(hk)): another app holds it")
+        for (name, st) in [("⌥ Space", hk.talk), ("⌥ ⇧ Space", hk.expand)] {
+            backend.note(st == noErr ? "hotkey \(name) registered" : "hotkey \(name) NOT registered (status \(st)): another app holds it")
+        }
         setUpHotkey()
 
-        orb.onState = { [weak self] in self?.refreshIcon() }
+        orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone() }
         backend.onChange = { [weak self] in self?.refreshIcon() }
         backend.onReady = { [orb] in orb.load() }
         refreshIcon()
-        orb.show()
-        backend.start()
+        backend.start()  // the orb stays hidden until ⌥ Space summons it
     }
 
-    // A tap while the mic was already on turns it off (press itself only ever turns it on).
+    // ⌥ Space summons Ultron: the orb appears and the mic turns on. A tap while it is up dismisses it: mic off,
+    // orb gone. Held down it is push-to-talk: on release the mic turns off and the orb leaves once Ultron has
+    // finished answering.
     var micWasOnAtPress = false
+    var leaveAfterReply = false
+    var leaveTimer: Timer?
     func setUpHotkey() {
         Hotkey.onPress = { [self] in
             micWasOnAtPress = orb.page.mic && orb.visible
-            orb.show()  // always summon the orb, wherever the user is
-            if !micWasOnAtPress { orb.setMic(true) }
+            leaveAfterReply = false
+            leaveTimer?.invalidate()
+            if !micWasOnAtPress { orb.show(); orb.setMic(true) }
         }
         Hotkey.onRelease = { [self] held in
-            if held >= 0.3 || micWasOnAtPress { orb.setMic(false) }
+            if micWasOnAtPress { orb.setMic(false); orb.hide() }
+            else if held >= 0.3 { orb.setMic(false); leaveAfterReply = true; hideWhenDone() }
+        }
+        // ⌥ ⇧ Space: full view, or back to the orb. Summons Ultron first if it is away.
+        Hotkey.onExpand = { [self] in
+            leaveAfterReply = false
+            if !orb.visible { orb.show(); orb.setMic(true) }
+            orb.setMode(full: !orb.isFull)
+        }
+    }
+
+    /// After push-to-talk: hide the orb once Ultron is quiet for 3 s (not while it speaks, thinks or waits on you).
+    func hideWhenDone() {
+        guard leaveAfterReply else { return }
+        leaveTimer?.invalidate()
+        let p = orb.page
+        guard !p.mic, p.state == "idle" || p.state == "listen", p.awaiting == 0, !orb.isFull else { return }
+        leaveTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.leaveAfterReply else { return }
+            self.leaveAfterReply = false
+            self.orb.hide()
         }
     }
 

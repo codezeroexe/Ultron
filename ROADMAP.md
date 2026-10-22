@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.6.4-alpha
+## Where we are now: 0.6.4.1-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -175,6 +175,13 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - The stale shadow left under the orb after shrinking is fixed.
 - Not yet seen by the user in the app.
 
+### 0.6.4.1-alpha: Summon with ⌥ Space, steady dark glass — shipped 2026-10-22
+- The orb is away until ⌥ Space summons it (orb appears, mic on). A tap while it is up dismisses it (mic off, orb gone). Held down it is push-to-talk: on release the mic turns off and the orb leaves 3 s after Ultron finishes answering.
+- ⌥ ⇧ Space grows the orb into the full view and back (summons Ultron first if it is away).
+- The "in-between" state after shrinking was the glass: its tint only shows while the window has keyboard focus, so the orb looked dark right after shrinking and turned light on the next click. The tint is now our own layer, the same in the orb and the full view, focused or not; the orb also gives up focus when it shrinks.
+- The hidden page no longer draws the orb at launch.
+- Not yet seen by the user.
+
 ### 0.6.5-alpha: Orb heat
 - Cut the orb's idle drawing cost (about 42% of a core for WebKit drawing plus 11% for the page with the orb visible), which also slows replies while the app is open.
 - A fixed local signing identity so Swift rebuilds stop asking for the mic again (one keychain change, asked first).
@@ -306,3 +313,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: Roadmap written. 0.3.1-alpha shipped: clean monotone voice, task announcements retry when cut off, captions follow the audio, orb redraw cap. 0.4-alpha shipped: Haiku by default, Sonnet or Opus only after the user's yes (checked in code), step and time caps per tier, tier on the task card, orb "thinking" and "awaiting approval" states, user CLAUDE.md no longer loaded by the worker, `run.sh` talker port configurable (`ULTRON_LLM_PORT`). 0.4.1-alpha: captions stream word by word in time with the voice (Pipecat's own caption arrived after each sentence played); orb back to 20/30/60 frames per second (idle/listening/speaking) with smoothed voice motion, since the lower caps looked choppy. 0.4.2-alpha: saying "shut down", "go offline", "stop" and similar as the whole sentence makes Ultron say "Going dark." and mute the mic (space wakes him); a reply that claims a unit is out but has no task marker now starts the task anyway, since the talker was faking delegations. M4 (menu-bar app) added as 0.6-alpha; wake word moved to 0.7 as an optional mode; Legion to 0.8; daily-ready stage folded into M4.
 - 2026-10-22: 0.6.3-alpha: quick actions understand normal phrasing and follow-ups, levels are read back, made-up levels are caught and corrected, persona never insists when told it's wrong; dark glass, buttons moved, smooth enlarge animation. Orb heat moved to 0.6.4.
 - 2026-10-22: 0.6.4-alpha: light mini orb in the corner, detailed orb in full view, the grow/shrink fills the detail in live. Orb heat moved to 0.6.5.
+- 2026-10-22: 0.6.4.1-alpha: ⌥ Space summons and dismisses the orb, ⌥ ⇧ Space for the full view, glass tint no longer flips between dark and light.

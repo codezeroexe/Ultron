@@ -112,7 +112,7 @@ function morphEase(t) { const [x1, y1, x2, y2] = [.32, .72, 0, 1], bez = (u, a, 
   let u = t; for (let i = 0; i < 8; i++) { const dx = 3 * (1 - u) * (1 - u) * x1 + 6 * (1 - u) * u * (x2 - x1) + 3 * u * u * (1 - x2); if (Math.abs(dx) < 1e-6) break; u = clamp(u - (bez(u, x1, x2) - t) / dx); } return bez(u, y1, y2); }
 // Shrinking ends when the app makes the page small again: switch to the corner look before that frame paints.
 addEventListener("resize", () => { if (morph && !morph.full && innerWidth < 300) setMode("orb"); });
-let hidden = false;  // the app hid the orb window: skip drawing (the app keeps the page running, so rAF would too)
+let hidden = SHELL;  // orb window away: skip drawing. The app starts it hidden (⌥ Space summons it) and keeps the page running.
 window.ultron = { setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { hidden = !v; }, state: () => ({ ...snap(), mode, hidden }) };
 // orb canvas backing size follows its CSS size x devicePixelRatio (shell only; the browser keeps 900)
 function fit() { if (!SHELL) return; const s = Math.min(1100, Math.round($("big").clientWidth * devicePixelRatio)); if (s > 0 && s !== $("big").width) { $("big").width = $("big").height = s; orb.resize(); } }
