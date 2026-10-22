@@ -238,11 +238,15 @@ Done when: a live session with two parallel tasks looks and sounds like dispatch
 - Unit voice: a different speaker (af_nova) through a radio filter, levelled up, with a 0.5 s pause before Ultron replies.
 - Mocks: `ui/mock-presence.html` (reworked full view), `ui/mock-bubble.html` (captions and permission requests beside the mini orb, answerable by voice). Not built yet.
 
-### 0.7.2-alpha: The orb bubble (built; voice answers not yet tried live)
-Plan: `plans/0.7.2-bubble.md`. Click approvals checked live; the full view and the bubble's look still need the user's eye.
-- Captions beside the mini orb, with a menu switch "Show captions".
-- Permission requests in the same bubble instead of the macOS dialog: Deny / Allow once / Always allow, or say "yes", "always" or "no". Only the user's own whole-sentence answer counts, only while a request is up; each request carries a secret only the page receives, so a unit can't approve itself; falls back to the macOS dialog when the app isn't reachable.
-- The reworked full view from the presence mock.
+### 0.7.2-alpha: The orb bubble (built, two checks left)
+Plan: `plans/0.7.2-bubble.md`.
+- [x] Captions beside the mini orb, with a menu switch "Show captions". The box fits the text (clipping fixed, user confirmed).
+- [x] Permission requests in the same bubble instead of the macOS dialog: Deny / Allow once / Always allow. Only the page holds each request's secret, so a unit can't approve itself; macOS dialog when the app isn't reachable. Clicks checked live.
+- [ ] Answer a request by voice ("yes", "always", "no"): whole sentence only, only while a request is up, ignored while Ultron speaks. Self-tests pass; not yet tried live.
+- [ ] The reworked full view from the presence mock (⌥⇧Space): built, the user hasn't looked at it yet.
+- [x] No spoken greeting at start: the summon animation and chirp are enough (user request).
+
+Next session: the two checks above, then the speed pass (median reply under 1 s) before 0.8-beta.
 
 ### 0.8-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
@@ -333,3 +337,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.7-alpha built: Legion visuals on the orb, LEGION card, chirps, unit voice, parallel dispatch, unit names in the Strings dialog, unit count in the menu bar.
 - 2026-10-22: 0.7.1-alpha: read-only actions run without asking, Always allow for low-risk kinds, battery and storage checks, offline handling, distinct unit voice. Orb bubble and full-view rework planned as 0.7.2.
 - 2026-10-22: 0.7.2-alpha: caption and permission bubble beside the orb, permission requests answered in the app by click or voice (macOS dialog only as fallback), reworked full view (conversation, Legion, approvals, Mac chips, status bar), `/api/stats`.
+- 2026-10-22: 0.7.2 fixes: caption box fits its text, no greeting at start. Left: voice approval live test, full view review.
