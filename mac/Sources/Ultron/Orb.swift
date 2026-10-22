@@ -38,6 +38,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
 
     private(set) var page = PageState()
     var onState: (() -> Void)?
+    /// Caption / approval messages from the page, for the bubble.
+    var onBubble: (([String: Any]) -> Void)?
 
     let panel: OrbPanel
     private let web: WKWebView
@@ -262,6 +264,12 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         onState?()
     }
 
+    /// The user clicked in the native bubble: the page posts the decision with its token.
+    func answer(_ id: String, _ answer: String) {
+        let q = { (s: String) in String(data: (try? JSONEncoder().encode(s)) ?? Data(), encoding: .utf8) ?? "\"\"" }
+        js("ultron.answer(\(q(id)), \(q(answer)))")
+    }
+
     private func js(_ code: String) { web.evaluateJavaScript("window.ultron && \(code)", completionHandler: nil) }
 
     // Page just (re)loaded: it starts in orb mode with the mic off, so re-apply ours.
@@ -286,6 +294,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                              running: msg["running"] as? Int ?? 0, awaiting: msg["awaiting"] as? Int ?? 0,
                              connected: msg["connected"] as? Bool ?? false)
             onState?()
+        case "caption", "approval", "approval_done": onBubble?(msg)
         case "expand": setMode(full: true)
         case "collapse": setMode(full: false)
         case "taskDone", "attention":

@@ -13,6 +13,7 @@ from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFr
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 
+import gate
 import mac_actions
 from tasks import report_message
 
@@ -117,6 +118,14 @@ class MarkerFilter:
 FOLLOW_SECS = 60  # "turn it to 70" refers to the last volume/brightness action for this long
 
 
+ECHO_SECS = 0.6  # voice approvals ignore anything heard while Ultron speaks or just after (its own voice)
+SAID = {"once": "[quick] Allowed.", "always": "[quick] Allowed. I won't ask again for that.", "deny": "[quick] Denied."}
+
+
+def mac_msg(cmd, result):
+    return RTVIServerMessageFrame(data={"type": "mac", "action": cmd[0], "value": str(cmd[1]), "result": result})
+
+
 def mac_note(said, cmd, result):
     who = f'the user said "{said}" and ' if said else ""
     return f"(Note, not from the user: {who}the Mac action [mac: {cmd[0]} {cmd[1]}] ran. Real result: {result})"
@@ -135,9 +144,20 @@ class ControlWords(FrameProcessor):
     def __init__(self):
         super().__init__()
         self.last, self.last_at = None, 0.0  # last quick-action device, for follow-ups
+        self.speaking, self.quiet_at = False, 0.0
 
     async def process_frame(self, frame, direction):
         await super().process_frame(frame, direction)
+        if isinstance(frame, BotStartedSpeakingFrame):
+            self.speaking = True
+        elif isinstance(frame, BotStoppedSpeakingFrame):
+            self.speaking, self.quiet_at = False, time.monotonic()
+        # A unit waiting for permission: the user's own whole-sentence yes / always / no answers it.
+        if (isinstance(frame, TranscriptionFrame) and not self.speaking and time.monotonic() - self.quiet_at > ECHO_SECS
+                and (answer := await gate.voice(frame.text))):
+            logger.info(f"Approval by voice ({frame.text.strip()!r}): {answer}")
+            await self.push_frame(TTSSpeakFrame(SAID[answer]))
+            return
         kind = control_phrase(frame.text) if isinstance(frame, TranscriptionFrame) else None
         if kind:
             logger.info(f"Control phrase heard ({frame.text.strip()!r}): {kind}")
@@ -153,6 +173,7 @@ class ControlWords(FrameProcessor):
             logger.info(f"Quick action heard ({frame.text.strip()!r}): {quick}")
             result = await asyncio.to_thread(mac_actions.run, *quick)
             self.last, self.last_at = quick[0], time.monotonic()
+            await self.push_frame(mac_msg(quick, result))
             # The talker never saw this turn. Tell it what really ran, so it doesn't invent results later.
             await self.push_frame(LLMMessagesAppendFrame([{"role": "user", "content": mac_note(frame.text.strip(), quick, result)}],
                                                          run_llm=False))
@@ -220,6 +241,7 @@ class TaskMarker(FrameProcessor):
                     continue
                 self.mac_ran = True
                 result = await asyncio.to_thread(mac_actions.run, *cmd)
+                await self._ui(mac_msg(cmd, result).data)
                 await self._note(mac_note("", cmd, result))
                 await self.push_frame(TTSSpeakFrame("[quick] " + result))
             elif kind == "task" and value and self.runner:
@@ -247,6 +269,7 @@ class TaskMarker(FrameProcessor):
         self.tasked = True  # handled here; the delegation guard stays out of it
         logger.warning(f"Reply stated {device} {n} without a [mac] marker ({reply.strip()!r}); running {cmd}")
         result = await asyncio.to_thread(mac_actions.run, *cmd)
+        await self._ui(mac_msg(cmd, result).data)
         await self._note(mac_note("", cmd, result) + " Your last reply stated a level without running anything.")
         await self.push_frame(TTSSpeakFrame("[quick] " + (result if cmd[1] != "check" else "Correction. " + result)))
 
@@ -504,9 +527,28 @@ if __name__ == "__main__":  # self-check for the marker filter
         cw.push_frame = cpush
         for t in ["volume 30", "how do I open a terminal"]:
             await cw.process_frame(TranscriptionFrame(t, "u", "now"), FrameDirection.DOWNSTREAM)
-        assert calls[-1] == ("volume", "30") and isinstance(out[0], LLMMessagesAppendFrame) and "Real result: volume 30." in out[0].messages[0]["content"]
-        assert isinstance(out[1], TTSSpeakFrame) and out[1].text == "[quick] volume 30."
-        assert isinstance(out[2], TranscriptionFrame) and len(out) == 3  # the question goes on to the talker
+        assert out[0].data == {"type": "mac", "action": "volume", "value": "30", "result": "volume 30."}  # for the full view's chips
+        assert calls[-1] == ("volume", "30") and isinstance(out[1], LLMMessagesAppendFrame) and "Real result: volume 30." in out[1].messages[0]["content"]
+        assert isinstance(out[2], TTSSpeakFrame) and out[2].text == "[quick] volume 30."
+        assert isinstance(out[3], TranscriptionFrame) and len(out) == 4  # the question goes on to the talker
+        # Voice approvals: only while a request is up, only the whole utterance, never while Ultron speaks.
+        sent_ui = []
+        async def fake_send(d): sent_ui.append(d); return True
+        gate.send = fake_send
+        rid = await gate.ask("Unit 9", "WebFetch", {"url": "https://x.io"}, True)
+        out.clear()
+        await cw.process_frame(BotStartedSpeakingFrame(), FrameDirection.UPSTREAM)
+        await cw.process_frame(TranscriptionFrame("yes", "u", "now"), FrameDirection.DOWNSTREAM)
+        assert await gate.result(rid) is None  # heard while Ultron speaks: could be its own voice
+        await cw.process_frame(BotStoppedSpeakingFrame(), FrameDirection.UPSTREAM)
+        cw.quiet_at -= 1
+        out.clear()
+        await cw.process_frame(TranscriptionFrame("Always.", "u", "now"), FrameDirection.DOWNSTREAM)
+        assert await gate.result(rid) == "always" and out[0].text.startswith("[quick] Allowed") and len(out) == 1
+        out.clear()
+        await cw.process_frame(TranscriptionFrame("yes", "u", "now"), FrameDirection.DOWNSTREAM)
+        assert isinstance(out[0], TranscriptionFrame)  # nothing pending: a plain "yes" goes to the talker
+        gate.send = None
         await cw.process_frame(TranscriptionFrame("Turn into 70.", "u", "now"), FrameDirection.DOWNSTREAM)
         assert calls[-1] == ("volume", "70")  # follow-up: "it" is the volume set a moment ago
 

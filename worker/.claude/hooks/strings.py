@@ -14,6 +14,8 @@ import shlex
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 WORKSPACE = (Path(__file__).resolve().parents[2] / "files").resolve()  # worker/files: free to write here
@@ -116,10 +118,40 @@ def unit_name():
     return name if re.fullmatch(r"(Unit|Squad|Legion) \d{1,4}", name) else "Ultron"
 
 
+APP = os.environ.get("STRINGS_APP", "http://127.0.0.1:7860")  # the Ultron server; the request shows in the orb bubble
+FALLBACK = "fallback"
+_NET = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost only: never through a proxy
+
+
+def ask_app(tool, inp, can_remember):
+    """Ask in the Ultron app. "once", "always", None (deny), or FALLBACK when the app isn't there (then the dialog).
+    The hook can only ask and read the answer; approving needs a token that only the page receives."""
+    body = json.dumps({"unit": unit_name(), "tool": tool, "input": inp, "can_remember": can_remember}).encode()
+    try:
+        req = urllib.request.Request(APP + "/api/gate/ask", body, {"Content-Type": "application/json"})
+        rid = json.load(_NET.open(req, timeout=3))["id"]
+    except (OSError, ValueError, KeyError, TypeError):  # server down, no page (503), bad reply
+        return FALLBACK
+    end = time.monotonic() + DIALOG_SECS + 10
+    while time.monotonic() < end:
+        time.sleep(0.4)
+        try:
+            answer = json.load(_NET.open(f"{APP}/api/gate/answer?id={rid}", timeout=3))["answer"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None  # it was asked in the app; an error now means no
+        if answer is not None:
+            return "always" if answer == "always" and can_remember else "once" if answer in ("once", "always") else None
+    return None
+
+
 def ask_user(tool, inp, can_remember=False):
-    """Show the call in a dialog. Returns "once", "always" or None (deny). "always" only when can_remember."""
+    """Ask the user: in the Ultron app if it's up, else a dialog. Returns "once", "always" or None (deny).
+    "always" only when can_remember."""
     if os.environ.get("STRINGS_NO_DIALOG") == "1":
         return None
+    answer = ask_app(tool, inp, can_remember)
+    if answer != FALLBACK:
+        return answer
     detail = json.dumps(inp, indent=1)[:600]
     text = f"{unit_name()} requests permission to run {tool}:\n\n{detail}\n\nApprove only if you asked for this."
     script = [

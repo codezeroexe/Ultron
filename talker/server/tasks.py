@@ -24,6 +24,28 @@ TIERS = {
     "squad": ("sonnet", 40, 600, True),
     "legion": ("opus", 80, 1200, True),
 }
+USAGE = Path.home() / ".ultron" / "usage.json"  # {"2026-10-22": {"unit": 3, ...}}, for the full view's status bar
+
+
+def usage_today():
+    from datetime import date
+    try:
+        return {"unit": 0, "squad": 0, "legion": 0, **json.loads(USAGE.read_text()).get(str(date.today()), {})}
+    except (OSError, ValueError):
+        return {"unit": 0, "squad": 0, "legion": 0}
+
+
+def count_use(tier):
+    from datetime import date
+    today = usage_today()
+    today[tier] = today.get(tier, 0) + 1
+    try:
+        USAGE.parent.mkdir(exist_ok=True)
+        USAGE.write_text(json.dumps({str(date.today()): today}))  # ponytail: today only, no history kept
+    except OSError:
+        pass
+
+
 NEEDS = re.compile(r"^\W*NEEDS:\s*(squad|legion)\b\W*(.*)", re.I | re.S)
 
 
@@ -63,6 +85,7 @@ class TaskRunner:
 
     def start(self, brief, tier="unit"):
         tid, self.next_id = self.next_id, self.next_id + 1
+        count_use(tier)
         self.running[tid] = asyncio.create_task(self._run(tid, brief, tier))
         return tid
 

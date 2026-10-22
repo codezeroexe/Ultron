@@ -12,8 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "pipecat", "src"))
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import BackgroundTasks, FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import json
 import subprocess
@@ -43,7 +43,8 @@ from pipecat.transports.network.webrtc_connection import IceServer, SmallWebRTCC
 from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
 
 from tts_mlx_isolated import TTSMLXIsolated
-from tasks import TaskRunner
+from tasks import TaskRunner, usage_today
+import gate
 from taskmarker import ControlWords, TaskMarker
 
 load_dotenv(override=True)
@@ -131,6 +132,15 @@ async def route_task_event(event):
         PENDING.append(event)
 
 
+async def send_pages(data):
+    """An RTVI server message to every connected page. False when none is connected."""
+    live = [m for m in SESSIONS if m.queue]
+    for m in live:
+        await m._ui(data)
+    return bool(live)
+
+
+gate.send = send_pages
 TASKS = TaskRunner(route_task_event)  # server-wide: a closed or reloaded page no longer cancels tasks
 
 
@@ -269,6 +279,48 @@ async def strings_log():
         return []
     rows = [json.loads(line) for line in log.read_text().splitlines()[-5:] if line.strip()]
     return [{"tool": r["tool"], "decision": r["decision"], "reason": r["reason"]} for r in reversed(rows)]
+
+
+LOCAL = ("127.0.0.1", "::1", "localhost")
+
+
+@app.post("/api/gate/ask", include_in_schema=False)
+async def gate_ask(body: dict, request: Request):
+    """The Strings hook asks the app first. 503: no page connected, the hook shows the macOS dialog instead."""
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    unit = body.get("unit") if isinstance(body.get("unit"), str) else "Ultron"
+    rid = await gate.ask(unit[:20], str(body.get("tool", ""))[:40], body.get("input"), bool(body.get("can_remember")))
+    return {"id": rid} if rid else JSONResponse({"error": "no page"}, 503)
+
+
+@app.get("/api/gate/answer", include_in_schema=False)
+async def gate_answer(id: str, request: Request):
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    return {"answer": await gate.result(id)}
+
+
+@app.post("/api/gate/decide", include_in_schema=False)
+async def gate_decide(body: dict):
+    """A click in the page or the native bubble. Needs the token only the page received."""
+    why = await gate.decide(body.get("id"), body.get("token"), body.get("answer"))
+    return {"ok": True} if why == "ok" else JSONResponse({"error": why}, 403 if why == "token" else 404 if why == "unknown" else 400)
+
+
+@app.get("/api/stats", include_in_schema=False)
+async def stats():
+    """Today's unit use and median reply time, for the full view's status bar."""
+    log, day, times = Path(__file__).parent / "latency.log", f"{datetime.now():%Y-%m-%d}", []
+    if log.exists():
+        for line in log.read_text().splitlines()[-2000:]:
+            if line.startswith(day) and "TURN total " in line:
+                try:
+                    times.append(float(line.split("TURN total ")[1].split("s")[0]))
+                except ValueError:
+                    pass
+    times.sort()
+    return {"today": usage_today(), "reply_median": round(times[len(times) // 2], 2) if times else None}
 
 
 @app.get("/api/wallpaper", include_in_schema=False)

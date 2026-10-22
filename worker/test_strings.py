@@ -111,3 +111,43 @@ for t, i, want in bad:
 total = len(ALLOW) + len(DENY) + 10 + 2
 print(f"{total - len(bad)}/{total} ok")
 assert not bad
+
+# In-app approvals: the hook asks the Ultron server first, falls back to the dialog only when it isn't there.
+import importlib.util, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+spec = importlib.util.spec_from_file_location("strings", HOOK)
+gate = importlib.util.module_from_spec(spec); spec.loader.exec_module(gate)
+REPLY = {}
+class Fake(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, body):
+        self.send_response(code); self.end_headers(); self.wfile.write(json.dumps(body).encode())
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send(*(REPLY["ask"]))
+    def do_GET(self):
+        self.send(200, {"answer": REPLY["answer"]})
+srv = HTTPServer(("127.0.0.1", 0), Fake)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+gate.APP = f"http://127.0.0.1:{srv.server_port}"
+app_cases = [
+    ((503, {"error": "no page"}), None, True, gate.FALLBACK),  # no page connected: dialog
+    ((200, {"id": "a"}), "once", True, "once"),
+    ((200, {"id": "a"}), "always", True, "always"),
+    ((200, {"id": "a"}), "always", False, "once"),  # the app can't widen a request the hook won't remember
+    ((200, {"id": "a"}), "deny", True, None),
+    ((200, {"id": "a"}), "timeout", True, None),
+    ((200, {"id": "a"}), "yes please", True, None),  # anything unexpected is a no
+]
+for ask, answer, can, want in app_cases:
+    REPLY.update(ask=ask, answer=answer)
+    got = gate.ask_app("Bash", {"command": "rm x"}, can)
+    if got != want:
+        print(f"FAIL app {ask} {answer} {can}: got {got!r} want {want!r}")
+        bad.append(("app", answer, want))
+srv.shutdown()
+gate.APP = "http://127.0.0.1:9"  # nothing listening: dialog
+if gate.ask_app("Bash", {"command": "rm x"}, False) != gate.FALLBACK:
+    bad.append(("app", "down", "fallback"))
+print(f"{len(app_cases) + 1 - len(bad)}/{len(app_cases) + 1} app ok")
+assert not bad

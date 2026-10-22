@@ -4,9 +4,10 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let backend = Backend()
     let orb = OrbController()
+    lazy var bubble = BubbleController(orb: orb)
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
-    var talk, presence, corner, mute, restart, startStop, login: NSMenuItem!
+    var talk, presence, corner, captions, mute, restart, startStop, login: NSMenuItem!
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menu.delegate = self
@@ -19,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         talk.isEnabled = false
         presence = add("Show presence", #selector(togglePanel))
         corner = add("Orb at top", #selector(toggleCorner))
+        captions = add("Show captions", #selector(toggleCaptions))
         mute = add("Mute", #selector(muteMic))
         menu.addItem(.separator())
         restart = add("Restart Ultron", #selector(restartBackend))
@@ -35,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         setUpHotkey()
 
+        bubble.onAnswer = { [orb] id, a in orb.answer(id, a) }
+        orb.onBubble = { [bubble] m in bubble.handle(m) }
         orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone() }
         backend.onChange = { [weak self] in self?.refreshIcon() }
         backend.onReady = { [orb] in orb.load() }
@@ -84,6 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: actions
     @objc func noop() {}
+    @objc func toggleCaptions() {
+        UserDefaults.standard.set(!(UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true), forKey: "showCaptions")
+        bubble.captionsChanged()
+    }
     @objc func muteMic() { orb.setMic(false) }
     @objc func toggleCorner() { orb.atTop.toggle() }
     @objc func togglePanel() { orb.visible ? orb.hide() : orb.show() }
@@ -101,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ m: NSMenu) {
         presence.title = orb.visible ? "Hide" : "Show presence"
         corner.state = orb.atTop ? .on : .off
+        captions.state = (UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true) ? .on : .off
         mute.isEnabled = orb.page.mic
         talk.title = orb.page.mic ? "Mic on (⌥ Space)" : "Mic off: ⌥ Space to talk"
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off

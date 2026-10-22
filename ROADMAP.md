@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.7.1-alpha
+## Where we are now: 0.7.2-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -238,7 +238,8 @@ Done when: a live session with two parallel tasks looks and sounds like dispatch
 - Unit voice: a different speaker (af_nova) through a radio filter, levelled up, with a 0.5 s pause before Ultron replies.
 - Mocks: `ui/mock-presence.html` (reworked full view), `ui/mock-bubble.html` (captions and permission requests beside the mini orb, answerable by voice). Not built yet.
 
-### 0.7.2-alpha: The orb bubble (planned)
+### 0.7.2-alpha: The orb bubble (built; voice answers not yet tried live)
+Plan: `plans/0.7.2-bubble.md`. Click approvals checked live; the full view and the bubble's look still need the user's eye.
 - Captions beside the mini orb, with a menu switch "Show captions".
 - Permission requests in the same bubble instead of the macOS dialog: Deny / Allow once / Always allow, or say "yes", "always" or "no". Only the user's own whole-sentence answer counts, only while a request is up; each request carries a secret only the page receives, so a unit can't approve itself; falls back to the macOS dialog when the app isn't reachable.
 - The reworked full view from the presence mock.
@@ -331,3 +332,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 
 - 2026-10-22: 0.7-alpha built: Legion visuals on the orb, LEGION card, chirps, unit voice, parallel dispatch, unit names in the Strings dialog, unit count in the menu bar.
 - 2026-10-22: 0.7.1-alpha: read-only actions run without asking, Always allow for low-risk kinds, battery and storage checks, offline handling, distinct unit voice. Orb bubble and full-view rework planned as 0.7.2.
+- 2026-10-22: 0.7.2-alpha: caption and permission bubble beside the orb, permission requests answered in the app by click or voice (macOS dialog only as fallback), reworked full view (conversation, Legion, approvals, Mac chips, status bar), `/api/stats`.

@@ -4,50 +4,94 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#E8E6DF;--dim:#888780;--soft:#B4B2A9;--red:#F7C1C1;--amber:#FAC775;--green:#97C459}
+:root{--ink:#E8E6DF;--dim:#888780;--soft:#B4B2A9;--red:#F7C1C1;--amber:#FAC775;--green:#97C459;--blue:#9CC8F0}
 html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"Geist Mono",ui-monospace,monospace;overflow:hidden}
 .bg{position:fixed;inset:-6%;background:#141413 url(/api/wallpaper) center/cover;filter:blur(38px) brightness(.42) saturate(1.2)}
 .vig{position:fixed;inset:0;background:radial-gradient(ellipse at 42% 45%,rgba(0,0,0,0) 30%,rgba(0,0,0,.55) 100%)}
-#big{position:fixed;left:40%;top:40%;transform:translate(-50%,-50%);height:min(66vh,58vw);aspect-ratio:1}
-.hd{position:fixed;top:3vh;left:2.4vw;font-size:13px;letter-spacing:.18em;color:var(--soft)}
-.hd span{letter-spacing:.02em;margin-left:1.2em;padding:.2em .7em;border:1px solid rgba(255,255,255,.2);border-radius:99px;color:var(--red)}
-.tr{position:fixed;top:3vh;right:2.4vw;font-size:13px;color:var(--dim);text-align:right;line-height:1.6}
-.talk{position:fixed;left:8vw;width:64vw;top:75vh;text-align:center}
-.you{font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;color:var(--dim);min-height:1.5em}
-.line{margin-top:.6em;font-weight:300;font-size:clamp(16px,1.7vw,26px);line-height:1.45;min-height:1.5em}
-.line .prev{opacity:.4}
-.line i{color:var(--red);font-style:normal;font-weight:500}
-.card{position:fixed;right:2.4vw;width:min(23vw,360px);border-radius:14px;padding:16px 18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12.5px;line-height:1.55}
-.card h4{margin:0 0 .6em;font-weight:500;font-size:1em;letter-spacing:.12em;color:var(--soft)}
+#big{position:fixed;left:34%;top:42%;transform:translate(-50%,-50%);height:min(66vh,48vw);aspect-ratio:1}
+/* full view: top bar, conversation, right column, status bar (see mock-presence.html) */
+.top{position:fixed;top:20px;left:2.4vw;right:2vw;display:flex;align-items:center;gap:14px;font-size:13px}
+.brand{letter-spacing:.22em;color:var(--soft)}
+.pill{padding:3px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.18);color:var(--red);font-size:12px;display:flex;gap:8px;align-items:center}
+.pill b{width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red)}
+.mood{color:var(--dim);font-size:12px}
+.sp{flex:1}
+.keys{color:var(--dim);font-size:11.5px;display:flex;gap:14px;white-space:nowrap}
+.keys kbd{font-family:inherit;border:1px solid rgba(255,255,255,.18);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--soft)}
+.clock{color:var(--soft);white-space:nowrap}
+.convo{position:fixed;left:5vw;width:min(740px,56vw);bottom:80px;font-size:14px}
+.turn{display:flex;gap:14px;padding:5px 0;opacity:.45}.turn.now{opacity:1}
+.who{width:62px;flex:none;color:var(--dim);font-size:11px;letter-spacing:.14em;padding-top:4px}
+.turn.ultron .what{font-weight:300;font-size:clamp(16px,1.5vw,21px);line-height:1.4;color:var(--ink)}
+.turn.you .what{font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:var(--soft)}
+.turn.unit .what{color:var(--amber);font-size:13px;letter-spacing:.06em}
+.caret{display:inline-block;width:8px;height:1.1em;background:var(--red);vertical-align:-3px;margin-left:3px;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+.col{position:fixed;top:64px;bottom:60px;right:2vw;width:min(420px,29vw);display:flex;flex-direction:column;gap:12px;overflow-y:auto;scrollbar-width:none}
+.col::-webkit-scrollbar{display:none}
+.card{flex:none;border-radius:14px;padding:14px 16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12.5px;line-height:1.5}
+.card h4{margin:0 0 10px;font-size:11px;letter-spacing:.2em;font-weight:500;color:var(--dim);display:flex;justify-content:space-between}
+.card h4 span{letter-spacing:.04em;color:var(--soft)}
 .empty{color:var(--dim)}
-.task{padding:.55em 0;border-top:1px solid rgba(255,255,255,.08)}.task:first-of-type{border:0}
-.task .t{display:flex;justify-content:space-between;gap:1em}.task .t span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.task .s{color:var(--dim);padding-left:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.task .s.now{color:var(--amber)}
-.task .r{color:var(--soft);padding-left:1.2em;margin-top:.3em}
-#strings>div{display:flex;gap:.7em;align-items:center;padding:.25em 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dot{width:.55em;height:.55em;border-radius:50%;flex:none}
-.mic{position:fixed;left:2.4vw;bottom:5vh;display:flex;gap:3px;align-items:flex-end;height:26px}
+.unit{display:grid;grid-template-columns:30px 1fr auto;gap:4px 10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.07)}
+.unit:first-of-type{border-top:0;padding-top:2px}
+.badge{grid-row:span 3;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#1b1406;background:var(--amber);box-shadow:0 0 14px rgba(250,199,117,.45)}
+.unit.needs .badge,.unit.approved .badge{background:var(--blue);box-shadow:0 0 14px rgba(156,200,240,.5)}
+.unit.done .badge{background:var(--green);box-shadow:none}
+.unit.failed .badge{background:#6f6f74;box-shadow:none}
+.ustat{font-size:11.5px;color:var(--amber)}
+.unit.needs .ustat,.unit.approved .ustat{color:var(--blue)}.unit.done .ustat{color:var(--green)}.unit.failed .ustat{color:#9a9aa0}
+.ubrief{grid-column:2/4;color:var(--soft)}
+.uchat,.ures{grid-column:2/4;color:var(--dim);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uchat i{font-style:normal;color:var(--amber)}
+.ures{color:var(--soft);white-space:normal}
+.ask{grid-column:2/4;margin-top:4px;padding:7px 10px;border-radius:9px;background:rgba(156,200,240,.1);border:1px solid rgba(156,200,240,.3);color:var(--blue);font-size:11.5px}
+.bar{grid-column:2/4;height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:3px}
+.bar b{display:block;height:100%;background:var(--amber);transition:width .6s}
+.row{display:flex;gap:10px;align-items:center;padding:3px 0;white-space:nowrap;overflow:hidden}
+.row .d{width:7px;height:7px;border-radius:50%;flex:none}
+.row .t{color:var(--dim);font-size:11px;margin-left:auto}
+.row .x{overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+.legend{display:flex;gap:14px;color:var(--dim);font-size:10.5px;margin-top:8px;flex-wrap:wrap}
+.legend span{display:flex;gap:6px;align-items:center}.legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.pend{padding:8px 10px;margin-bottom:8px;border-radius:9px;background:rgba(156,200,240,.1);border:1px solid rgba(156,200,240,.3)}
+.pend .w{color:var(--blue)}.pend .dt{color:var(--soft);font-size:11px;margin:3px 0 7px;word-break:break-all;max-height:4.5em;overflow:hidden}
+.pend button{font:inherit;font-size:11px;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:3px 9px;margin-right:6px;cursor:pointer}
+.pend button:hover{background:rgba(255,255,255,.16)}.pend button:disabled{opacity:.4;cursor:default}
+.pend button.deny{color:var(--red)}
+.macs{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:5px 10px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:var(--soft);font-size:11.5px}
+.chip em{font-style:normal;color:var(--dim);margin-left:6px}
+.bottom{position:fixed;left:5vw;right:2vw;bottom:24px;display:flex;align-items:center;gap:22px;font-size:11.5px;color:var(--dim)}
+.micw{display:flex;align-items:center;gap:10px;color:var(--red)}.micw.off{color:var(--dim)}
+.mic{display:flex;gap:3px;align-items:center;height:18px}
 .mic b{width:3px;background:#F09595;border-radius:2px;height:20%}
+.ok{display:flex;align-items:center;gap:7px}.ok b{width:7px;height:7px;border-radius:50%;background:var(--green)}.ok.off b{background:#6f6f74}
 #wake{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(0,0,0,.35);cursor:pointer;font-size:14px;letter-spacing:.12em;color:var(--soft);z-index:5}
 #wake b{font-weight:400;font-size:12px;color:var(--dim);letter-spacing:0}
 /* shell mode (?shell=mac): transparent over the app's glass; orb mode = orb only, filling the window */
 html.shell,html.shell body{background:transparent}
 html.shell .bg,html.shell #wake,html.shell .vig{display:none}
-html.orb .hd,html.orb .tr,html.orb .talk,html.orb .card,html.orb .mic,html.orb .vig{display:none}
+html.orb .top,html.orb .convo,html.orb .col,html.orb .bottom,html.orb .vig{display:none}
 html.orb #big{left:50%;top:50%;height:100vmin}
 #morph{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}
 html.morphing #morph{display:block}
 html.morphing #big{visibility:hidden}
-html.morphing .hd,html.morphing .tr,html.morphing .talk,html.morphing .card,html.morphing .mic{opacity:var(--ui,0)}
-html.shell:not(.orb) .hd{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
+html.morphing .top,html.morphing .convo,html.morphing .col,html.morphing .bottom{opacity:var(--ui,0)}
+html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
 </style><script>if(/[?&]shell=mac\b/.test(location.search))document.documentElement.className="shell orb"</script></head><body>
 <div class="bg" id="bg"></div><div class="vig"></div>
-<div class="hd">ULTRON<span id="hd">asleep</span></div>
-<div class="tr"><span id="clock"></span><br>space · mute</div>
+<div class="top"><span class="brand">ULTRON</span><span class="pill"><b></b><span id="hd">asleep</span></span><span class="mood" id="mood">calm</span><span class="sp"></span>
+<span class="keys"><span><kbd>⌥ Space</kbd> talk / dismiss</span><span><kbd>⌥ ⇧ Space</kbd> back to orb</span><span><kbd>esc</kbd> close</span></span><span class="clock" id="clock"></span></div>
 <canvas id="big" width="900" height="900"></canvas><canvas id="morph"></canvas>
-<div class="talk"><div class="you" id="you"></div><div class="line" id="line"></div></div>
-<div class="card" style="top:9vh"><h4>LEGION</h4><div id="tasks"><div class="empty">No units out.</div></div></div>
-<div class="card str" style="top:58vh"><h4>STRINGS</h4><div id="strings"><div class="empty">No decisions yet.</div></div></div>
-<div class="mic" id="mic"></div>
+<div class="convo" id="convo"></div>
+<div class="col">
+<div class="card"><h4>LEGION <span id="ucount">none out</span></h4><div id="tasks"><div class="empty">No units out.</div></div></div>
+<div class="card"><h4>APPROVALS <span>every step a unit takes</span></h4><div id="pend"></div><div id="strings"><div class="empty">No actions yet.</div></div>
+<div class="legend"><span><i style="background:#6c6c70"></i>safe, ran by itself</span><span><i style="background:var(--blue)"></i>you approved</span><span><i style="background:#E24B4A"></i>blocked</span></div></div>
+<div class="card"><h4>MAC <span>done on the spot, no unit</span></h4><div class="macs" id="macs"><div class="empty">Nothing yet.</div></div></div>
+</div>
+<div class="bottom"><span class="micw" id="micw"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></span><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span id="reply"></span><span class="sp"></span><span id="today"></span></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
 <script src="orb.js"></script>
 <script>
@@ -59,11 +103,14 @@ const SHELL = document.documentElement.classList.contains("shell");
 orbLook(SHELL ? "orb" : "full");
 let mood = "calm", state = "idle", muted = SHELL, micTrack = null, micStream = null, dc = null, mode = SHELL ? "orb" : "full", connected = false, conn = null, retryT = 0;
 orb.disconnected = SHELL && !connected;  // grey and frozen until the app is connected
-const setHd = () => $("hd").textContent = `${mood} · ${SHELL && !connected ? "connecting…" : muted ? "asleep · space to wake" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
+const pending = new Map(), decisions = [], macs = [];  // approvals waiting / recently decided, quick actions (full view)
+const setHd = () => { $("hd").textContent = SHELL && !connected ? "connecting…" : muted ? "asleep · space to wake" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle";
+  $("mood").textContent = mood; $("miclbl").textContent = muted ? "mic off" : "mic on"; $("micw").classList.toggle("off", muted);
+  $("oklbl").textContent = connected ? "connected" : "offline"; $("ok").classList.toggle("off", !connected); };
 let thinkTimer = 0;
-const awaiting = () => Object.values(tasks).some(t => t.status === "needs" && Date.now() - t.at < 120e3);  // parked server-side for 120 s
+const awaiting = () => pending.size > 0 || Object.values(tasks).some(t => t.status === "needs" && Date.now() - t.at < 120e3);  // parked server-side for 120 s
 const setState = s => { state = s; clearTimeout(thinkTimer); if (s === "think") thinkTimer = setTimeout(() => state === "think" && setState("listen"), 8000);
-  orb.state = s === "speak" || s === "think" ? s : Object.values(tasks).some(t => t.status === "running") ? "task" : s; orb.approval = awaiting(); setHd(); report(); };
+  orb.state = s === "speak" || s === "think" ? s : Object.values(tasks).some(t => t.status === "running") ? "task" : s; orb.approval = awaiting(); setHd(); drawConvo(); report(); };
 
 // ---- app shell bridge (window.ultron in, webkit messages out; both no-ops in a plain browser) ----
 const post = m => window.webkit?.messageHandlers?.ultron?.postMessage(m);
@@ -85,7 +132,7 @@ async function micOn() {
 function micOff() { micTrack?.stop(); micTrack = micStream = null; conn?.tx.sender.replaceTrack(null); }
 function setMic(on) { muted = !on; if (on) orb.muted = false; /* mic on: awake again */ if (SHELL) (on ? micOn().catch(() => {}) : micOff()); else if (micTrack) micTrack.enabled = on; setHd(); report(); }
 function setMode(m) { mode = m === "full" ? "full" : "orb"; morph = null; orbLook(mode);
-  const h = document.documentElement.classList; h.toggle("orb", mode === "orb"); h.remove("morphing"); fit(); report(); }
+  const h = document.documentElement.classList; h.toggle("orb", mode === "orb"); h.remove("morphing"); fit(); report(); if (mode === "full") pollStats(); }
 // The app's grow/shrink: the app morphs its glass while this page, kept at full-screen size, draws the orb moving
 // between the corner and the full view with its detail filling in. `rect` is the corner bubble in page pixels.
 // The app ends it with setMode() once its glass has settled.
@@ -105,7 +152,7 @@ function morphFrame(t) {
   const bx = L(r.x, 0), by = L(r.y, 0), bw = L(r.w, W), bh = L(r.h, H), br = L(r.w / 2, 18);
   x.beginPath(); x.roundRect(bx, by, bw, bh, br); x.clip(); x.scale(1 / k, 1 / k);
   orb.step(t / 1000);
-  orb.render(x, t / 1000, L(r.x + r.w / 2, W * .4) * k, L(r.y + r.h / 2, H * .4) * k, L(.3 * r.w, .28 * Math.min(.66 * H, .58 * W)) * k, p);
+  orb.render(x, t / 1000, L(r.x + r.w / 2, W * .34) * k, L(r.y + r.h / 2, H * .42) * k, L(.3 * r.w, .28 * Math.min(.66 * H, .48 * W)) * k, p);
   x.restore(); return true;
 }
 // cubic-bezier(0.32, 0.72, 0, 1), the app's curve
@@ -114,7 +161,7 @@ function morphEase(t) { const [x1, y1, x2, y2] = [.32, .72, 0, 1], bez = (u, a, 
 // Shrinking ends when the app makes the page small again: switch to the corner look before that frame paints.
 addEventListener("resize", () => { if (morph && !morph.full && innerWidth < 300) setMode("orb"); });
 let hidden = SHELL;  // orb window away: skip drawing. The app starts it hidden (⌥ Space summons it) and keeps the page running.
-window.ultron = { setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { if (v && hidden) { orb.summon(); chirp("summon"); } hidden = !v; } /* window comes up: assemble + chirp */, state: () => ({ ...snap(), mode, hidden }) };
+window.ultron = { setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { if (v && hidden) { orb.summon(); chirp("summon"); } hidden = !v; } /* window comes up: assemble + chirp */, state: () => ({ ...snap(), mode, hidden }), answer: (id, answer) => decide(String(id), answer) };  // the app's native bubble was clicked
 // orb canvas backing size follows its CSS size x devicePixelRatio (shell only; the browser keeps 900)
 function fit() { if (!SHELL) return; const s = Math.min(1100, Math.round($("big").clientWidth * devicePixelRatio)); if (s > 0 && s !== $("big").width) { $("big").width = $("big").height = s; orb.resize(); } }
 let fitT = 0;  // resize the canvas once the window settles, not on every frame of the app's transition
@@ -143,9 +190,10 @@ function chirp(kind) { try {
 let unitT = 0;
 function syncUnits() {
   clearTimeout(unitT);
-  const now = Date.now(), keep = []; let next = 1e9;
+  const now = Date.now(), keep = [], asking = new Set([...pending.values()].map(p => p.unit)); let next = 1e9;
   for (const id of Object.keys(tasks)) { const t = tasks[id], s = t.status === "approved" ? "running" : t.status;
-    if (s === "running") keep.push({ id, status: s });
+    if (asking.has(t.name) && (s === "running" || s === "needs")) keep.push({ id, status: "needs" });  // waiting on an in-app approval
+    else if (s === "running") keep.push({ id, status: s });
     else if (s === "needs" && now - t.at < 120e3) keep.push({ id, status: s });   // expired requests drop off
     else if ((s === "done" || s === "failed") && now - t.changed < 1500) { keep.push({ id, status: s }); next = Math.min(next, t.changed + 1500 - now); } }
   orb.units = keep;
@@ -156,14 +204,20 @@ function syncUnits() {
 const tasks = {};
 function drawTasks() {
   syncUnits();
-  const ids = Object.keys(tasks).sort((a, b) => b - a).slice(0, 4);
-  $("tasks").innerHTML = ids.length ? ids.map(id => { const t = tasks[id], name = esc(t.name || "Unit");
-    const col = t.status === "running" ? "var(--amber)" : t.status === "done" ? "var(--green)" : t.status === "needs" || t.status === "approved" ? "#9CC8F0" : "#F09595";
-    const label = t.status === "running" ? "en route" : t.status === "needs" ? (Date.now() - t.at < 120e3 ? "awaiting authorization" : "not authorized") : t.status === "approved" ? "authorized" : t.status === "done" ? "complete" : /denied|deny|not allowed/i.test(t.result || "") ? "stood down" : "lost";
-    const steps = t.status === "running" ? t.steps.slice(-3).map((s, i, a) => `<div class="s ${i === a.length - 1 ? "now" : ""}">${name} › ${esc(s)}</div>`).join("") : "";  // unit chatter, newest last
-    const res = t.result ? `<div class="r">${esc(t.result.slice(0, 140))}${t.result.length > 140 ? "…" : ""}</div>` : "";
-    const who = t.tier || t.model ? `<div class="s">${esc(t.tier || "")}${t.tier && t.model ? " · " : ""}${esc(String(t.model || "").replace(/^claude-/, ""))}</div>` : "";  // small grey line
-    return `<div class="task"><div class="t"><span>${name} <span style="color:var(--soft)">${esc(t.brief)}</span></span><span style="color:${col}">${label}</span></div>${who}${steps}${res}</div>`; }).join("")
+  const asking = new Set([...pending.values()].map(p => p.unit));
+  const ids = Object.keys(tasks).sort((a, b) => b - a).slice(0, 5), out = Object.values(tasks).filter(t => t.status === "running" || t.status === "needs").length;
+  $("ucount").textContent = out ? `${out} unit${out > 1 ? "s" : ""} out` : "none out";
+  $("tasks").innerHTML = ids.length ? ids.map(id => { const t = tasks[id], name = esc(t.name || "Unit"), ask = [...pending.values()].find(p => p.unit === t.name);
+    const st = ask ? "needs" : t.status, num = esc((t.name || "").match(/\d+/)?.[0] || id);
+    const label = ask ? "awaiting you" : t.status === "running" ? "en route" : t.status === "needs" ? (Date.now() - t.at < 120e3 ? "awaiting authorization" : "not authorized") : t.status === "approved" ? "authorized" : t.status === "done" ? "complete" : /denied|deny|not allowed/i.test(t.result || "") ? "stood down" : "lost";
+    const cls = st === "done" ? "done" : st === "failed" ? "failed" : st === "needs" || st === "approved" ? "needs" : "";
+    const live = st === "running" || st === "needs";
+    const chat = t.status === "running" && t.steps.length ? `<div class="uchat"><i>›</i> ${esc(t.steps[t.steps.length - 1])}</div>` : "";  // unit chatter, newest
+    const askBox = ask ? `<div class="ask">Wants to: ${esc(ask.what)} · answer in the APPROVALS card</div>` : "";
+    const res = t.result && !live ? `<div class="ures">${esc(t.result.slice(0, 140))}${t.result.length > 140 ? "…" : ""}</div>` : "";
+    const who = t.tier || t.model ? ` · ${esc(t.tier || "")}${t.tier && t.model ? " · " : ""}${esc(String(t.model || "").replace(/^claude-/, ""))}` : "";
+    const bar = live ? `<div class="bar"><b style="width:${Math.min(100, t.steps.length / 15 * 100)}%"></b></div>` : "";
+    return `<div class="unit ${cls}"><div class="badge">${num}</div><div>${name} <span style="color:var(--dim);font-size:11px">${who}</span></div><div class="ustat">${label}</div><div class="ubrief">${esc(t.brief || "")}</div>${chat}${askBox}${res}${bar}</div>`; }).join("")
     : `<div class="empty">No units out.</div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -184,16 +238,60 @@ function onTask(e) {
   }
 }
 
-// ---- Strings card (poll the gate log) ----
-const DOT = { allow: "#97C459", approved: "#378ADD", deny: "#E24B4A" };
+// ---- APPROVALS card: pending in-app requests, your recent decisions, then the gate log (/api/strings) ----
+const DOT = { allow: "#6c6c70", approved: "var(--blue)", deny: "#E24B4A" };
+let gateRows = [];
+const ANS = { once: ["approved", "approved", "approved"], always: ["approved", "approved", "always"], deny: ["deny", "blocked", "denied"], timeout: ["deny", "blocked", "timed out"] };
+function drawApprovals(skipPend) {
+  if (!skipPend) $("pend").innerHTML = [...pending.values()].map(p => `<div class="pend" data-id="${esc(p.id)}"><div class="w">${esc(p.unit)} wants to: ${esc(p.what)}</div><div class="dt" title="${esc(p.detail)}">${esc(p.detail)}</div>
+    <button class="deny" data-a="deny">Deny</button><button data-a="once">Allow once</button>${p.can_remember ? '<button data-a="always">Always allow</button>' : ""}</div>`).join("");
+  const rows = decisions.map(d => { const [k, , how] = ANS[d.answer] || ANS.deny; return { k, how, x: `${d.unit} · ${d.what}`, t: ago(d.at) }; })
+    .concat(gateRows.filter(r => r.k !== "approved"));  // gate-log "approved" rows are the same decisions as above
+  $("strings").innerHTML = rows.length ? rows.slice(0, 7).map(r => `<div class="row"><i class="d" style="background:${DOT[r.k]}"></i><span class="x">${esc(r.x)}</span><span class="t">${esc(r.how)}${r.t ? " · " + esc(r.t) : ""}</span></div>`).join("") : (pending.size ? "" : `<div class="empty">No actions yet.</div>`);
+}
+$("pend").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  const id = b.closest(".pend").dataset.id; b.parentNode.querySelectorAll("button").forEach(x => x.disabled = true); decide(id, b.dataset.a); });
+const ago = d => { const s = Math.round((Date.now() - d) / 1000); return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h"; };
+async function decide(id, answer) {
+  const p = pending.get(id); if (!p || !["once", "always", "deny"].includes(answer)) return;
+  try { const r = await fetch("/api/gate/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, token: p.token, answer }) });
+    if (r.status === 404) approvalDone({ id, answer: "timeout", by: "timeout" });  // already gone server-side
+    else if (!r.ok) drawApprovals();  // bad token etc: buttons come back
+  } catch { drawApprovals(); }
+}
+function onApproval(e) {
+  if (!e.id || pending.has(e.id)) return;
+  const p = { id: String(e.id), token: e.token, unit: String(e.unit || "Unit"), what: String(e.what || ""), detail: String(e.detail || ""), can_remember: !!e.can_remember, expires: +e.expires || 120 };
+  p.timer = setTimeout(() => approvalDone({ id: p.id, answer: "timeout", by: "timeout" }), (p.expires + 3) * 1000);  // safety: the server's own approval_done normally lands first
+  pending.set(p.id, p); drawApprovals(); drawTasks(); setState(state);
+  post({ type: "approval", id: p.id, unit: p.unit, what: p.what, detail: p.detail, can_remember: p.can_remember, expires: p.expires });  // never the token
+}
+function approvalDone(e) {
+  const p = pending.get(e.id);
+  if (p) { clearTimeout(p.timer); pending.delete(e.id); decisions.unshift({ unit: p.unit, what: p.what, answer: e.answer, at: Date.now() }); decisions.length = Math.min(decisions.length, 6); }
+  drawApprovals(); drawTasks(); setState(state);
+  post({ type: "approval_done", id: e.id, answer: e.answer });
+}
 async function pollStrings() {
   try { const rows = await (await fetch("/api/strings")).json();
-    if (rows.length) $("strings").innerHTML = rows.map(r => { const k = r.decision === "deny" ? "deny" : r.reason === "approved by user" ? "approved" : "allow";
-      const how = k === "deny" ? "blocked" : k === "approved" ? "you approved" : "auto";
-      return `<div><i class="dot" style="background:${DOT[k]}"></i>${esc(r.tool.split("__").pop())} · ${how}</div>`; }).join("");
+    gateRows = rows.map(r => { const k = r.decision === "deny" ? "deny" : r.reason === "approved by user" ? "approved" : "allow";
+      return { k, how: k === "deny" ? "blocked" : k === "approved" ? "approved" : "auto", x: `${r.tool.split("__").pop()}`, t: "" }; });
+    drawApprovals(true);
   } catch {}
 }
 setInterval(pollStrings, 3000); pollStrings();
+
+// ---- MAC chips, status bar stats ----
+function onMac(e) { macs.unshift({ text: String(e.result || `${e.action || ""} ${e.value ?? ""}`).trim(), at: Date.now() }); macs.length = Math.min(macs.length, 6); drawMac(); }
+const drawMac = () => $("macs").innerHTML = macs.length ? macs.map(m => `<span class="chip">${esc(m.text)}<em>${esc(ago(m.at))}</em></span>`).join("") : `<div class="empty">Nothing yet.</div>`;
+async function pollStats() {
+  if (mode !== "full" || document.hidden) return;
+  try { const r = await fetch("/api/stats"); if (!r.ok) return; const j = await r.json(), t = j.today || {};
+    $("reply").textContent = j.reply_median != null ? `reply ${(+j.reply_median).toFixed(1)} s` : "";
+    $("today").textContent = `today: ${t.unit | 0} units · ${t.squad | 0} squad · ${t.legion | 0} legion`;
+  } catch {}
+}
+setInterval(pollStats, 30e3); pollStats(); setInterval(() => { if (mode === "full") { drawMac(); drawApprovals(true); } }, 15e3);
 
 // ---- mic level bars ----
 const bars = []; for (let i = 0; i < 14; i++) bars.push($("mic").appendChild(document.createElement("b")));
@@ -204,15 +302,15 @@ const bars = []; for (let i = 0; i < 14; i++) bars.push($("mic").appendChild(doc
 // reveal one at each audio onset (sound after >= GAP s of silence) seen on the bot-audio analyser.
 class CaptionSync {
   constructor(show, { th = .012, gap = .18, hold = .25, late = 1 } = {}) { Object.assign(this, { show, th, gap, hold, late }); this.reset(); }
-  reset() { this.q = []; this.cur = null; this.prev = ""; this.quiet = 1e9; this.lastSound = -1e9; this.onsetAt = -1e9; this.waiting = false; this.shown = -1; this.show("", ""); }
+  reset() { this.q = []; this.cur = null; this.prev = ""; this.quiet = 1e9; this.lastSound = -1e9; this.onsetAt = -1e9; this.waiting = false; this.shown = -1; this.show("", "", null); }
   next(t) { if (this.cur) this.prev = this.cur.text; this.cur = this.q.shift(); this.cur.start = t; this.shown = -1; this.reveal(t); }
-  push(text, dur, t) { text = text.replace(/\[(\w+)\]\s*/g, "").trim(); if (!text) return; this.q.push({ text, dur, words: text.split(/\s+/) });
+  push(text, dur, t, unit) { text = text.replace(/\[(\w+)\]\s*/g, "").trim(); if (!text) return; this.q.push({ text, dur, unit, words: text.split(/\s+/) });
     if (this.waiting && t - this.onsetAt < this.late) { this.waiting = false; this.next(this.onsetAt); } }  // onset beat the text
   reveal(t) {  // words appear as he says them: paced by characters over the sentence's speech time (audio minus the gap after it)
     const c = this.cur; if (!c) return;
     const speech = Math.max(.4, c.dur - .55), frac = Math.min(1, (t - c.start) / speech), total = c.text.length;
     let n = 0, chars = 0; for (const w of c.words) { if (chars / total > frac) break; chars += w.length + 1; n++; }
-    if (n !== this.shown) { this.shown = n; this.show(this.prev, c.words.slice(0, n).join(" ")); } }
+    if (n !== this.shown) { this.shown = n; this.show(this.prev, c.words.slice(0, n).join(" "), c); } }
   tick(level, t) {   // call every frame; returns true while the bot is audibly speaking
     const on = level > this.th;
     if (on) {
@@ -230,7 +328,19 @@ class CaptionSync {
   }
   interrupt() { this.reset(); }
 }
-const caps = new CaptionSync((p, c) => $("line").innerHTML = (p ? `<span class="prev">${fmt(p)}</span> ` : "") + fmt(c));
+// ---- conversation history: YOU / ULTRON / UNIT turns; Ultron's sentences stream into the last turn ----
+const turns = []; let liveCap = null;
+function addTurn(who, text) { turns.push({ who, text, base: "" }); if (turns.length > 8) turns.shift(); drawConvo(); }
+function drawConvo() {
+  const tail = turns.slice(-4);
+  $("convo").innerHTML = tail.map((t, i) => `<div class="turn ${t.who}${i === tail.length - 1 ? " now" : ""}"><div class="who">${t.who.toUpperCase()}</div><div class="what">${esc(t.text).replace(/\*([^*]+)\*/g, "<i>$1</i>")}${i === tail.length - 1 && t.who === "ultron" && state === "speak" ? '<span class="caret"></span>' : ""}</div></div>`).join("");
+}
+const caps = new CaptionSync((p, c, cur) => {
+  if (!cur || !c) return;
+  const who = cur.unit ? "unit" : "ultron", last = turns[turns.length - 1];
+  if (cur !== liveCap) { liveCap = cur; if (who === "ultron" && last?.who === "ultron") last.base = last.text + " "; else turns.push({ who, text: "", base: "" }); if (turns.length > 8) turns.shift(); }
+  turns[turns.length - 1].text = turns[turns.length - 1].base + c; drawConvo();
+});
 
 // ---- RTVI messages from the bot ----
 const clk = () => performance.now() / 1000;
@@ -240,14 +350,18 @@ function onMessage(m) {
   switch (m.type) {
     case "user-started-speaking": caps.interrupt(); setState("listen"); break;
     case "user-stopped-speaking": setState("think"); break;  // until his voice starts (meter) or 8 s pass
-    case "user-transcription": if (d.final) { $("you").textContent = d.text; } break;
+    case "user-transcription": if (d.final && d.text) addTurn("you", d.text); break;
     case "bot-llm-started": if (clk() - caps.lastSound > 1.5) caps.reset(); break;  // new reply, nothing playing
     // bot-tts-text is ignored: Pipecat sends it after the sentence has played. Captions come from "caption" server messages.
     // bot-started/stopped-speaking ignored: orb state follows the analyser (see meter)
     case "server-message":
       if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
       else if (d.type === "task") onTask(d);
-      else if (d.type === "caption") caps.push(d.text, d.dur, clk());
+      else if (d.type === "caption") { const tag = /^\s*\[(\w+)\]/.exec(d.text || ""); caps.push(d.text || "", d.dur, clk(), tag?.[1] === "unit");
+        post({ type: "caption", text: String(d.text || "").replace(/^\s*\[\w+\]\s*/, ""), dur: d.dur, unit: tag?.[1] === "unit" }); }
+      else if (d.type === "approval") onApproval(d);
+      else if (d.type === "approval_done") approvalDone(d);
+      else if (d.type === "mac") onMac(d);
       else if (d.type === "expand" || d.type === "collapse") post({ type: d.type });
       else if (d.type === "sleep") { setMic(false); setState("idle"); orb.muted = true; }  // "shut down" etc: space wakes him, orb goes grey
       break;
