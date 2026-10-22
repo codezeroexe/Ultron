@@ -44,7 +44,7 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 const $ = id => document.getElementById(id);
 const orb = new Orb($("big"), .28); orb.ext = 0;
 let mood = "calm", state = "idle", muted = false, micTrack = null, dc = null;
-const setHd = () => $("hd").textContent = `${mood} · ${muted ? "muted" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
+const setHd = () => $("hd").textContent = `${mood} · ${muted ? "asleep · space to wake" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
 let thinkTimer = 0;
 const awaiting = () => Object.values(tasks).some(t => t.status === "needs" && Date.now() - t.at < 120e3);  // parked server-side for 120 s
 const setState = s => { state = s; clearTimeout(thinkTimer); if (s === "think") thinkTimer = setTimeout(() => state === "think" && setState("listen"), 8000);
@@ -140,6 +140,7 @@ function onMessage(m) {
       if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
       else if (d.type === "task") onTask(d);
       else if (d.type === "caption") caps.push(d.text, d.dur, clk());
+      else if (d.type === "sleep" && micTrack) { muted = true; micTrack.enabled = false; setState("idle"); }  // "shut down" etc: space wakes him
       break;
   }
 }

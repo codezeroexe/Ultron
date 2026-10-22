@@ -40,7 +40,7 @@ from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
 
 from tts_mlx_isolated import TTSMLXIsolated
 from tasks import TaskRunner
-from taskmarker import TaskMarker
+from taskmarker import SleepWords, TaskMarker
 
 load_dotenv(override=True)
 
@@ -126,6 +126,7 @@ async def run_bot(webrtc_connection):
             transport.input(),
             stt,
             rtvi,
+            SleepWords(),
             context_aggregator.user(),
             llm,
             marker,

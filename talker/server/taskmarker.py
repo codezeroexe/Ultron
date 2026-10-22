@@ -8,8 +8,8 @@ import time
 from loguru import logger
 
 from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMFullResponseEndFrame,
-                                   LLMMessagesAppendFrame, LLMTextFrame, StartInterruptionFrame,
-                                   UserStartedSpeakingFrame, UserStoppedSpeakingFrame)
+                                   LLMMessagesAppendFrame, LLMTextFrame, StartInterruptionFrame, TranscriptionFrame,
+                                   TTSSpeakFrame, UserStartedSpeakingFrame, UserStoppedSpeakingFrame)
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 
@@ -19,6 +19,24 @@ MOODS = {"calm", "slow", "cold", "amused", "quick"}
 PARK_SECS = 120  # an unanswered request for a bigger tier expires after this
 YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|go ahead|do it|approved?|authori[sz]ed?|send (it|them|a squad|the legion)|proceed)\b", re.I)
 NO = re.compile(r"\b(no|nope|don'?t|do not|not|stop|cancel|wait|never)\b", re.I)
+
+
+# The talker sometimes says it is sending a unit without writing the [task: ...] marker, so nothing is sent.
+# A reply that claims a delegation but has no marker starts the task anyway.
+CLAIM = re.compile(r"\b(send(ing)?( out)? (a|the|another|my|some) (unit|squad|legion)|sending (it|them|units?)|dispatch\w*|"
+                   r"deploy\w*|delegat\w*|on it|give it a (moment|second|minute)|"
+                   r"i'?ll (check|look|find|get|see)|checking|looking into)\b", re.I)
+# Whole-utterance phrases that put Ultron to sleep: the mic mutes until the user wakes it (space or a click).
+# Whole utterance only, so "how do I stop a process" is still a normal question.
+SLEEP = re.compile(r"^\W*(ok(ay)?\W+|alright\W+)?((hey\W+)?ultron\W+)?(please\W+)?("
+                   r"go (offline|to sleep|dark|quiet)|shut ?down|shut up|power (down|off)|turn (yourself )?off|"
+                   r"stop( listening| now)?|mute( yourself)?|sleep|that'?s (all|it)|good ?night|good ?bye|bye( bye)?|"
+                   r"(you can )?(go|log) off|be quiet|stand down)"
+                   r"(\W+(now|for now|ultron|please|for (a bit|a while|the (day|night))))*\W*$", re.I)
+
+
+def is_sleep(text):
+    return bool(text and SLEEP.match(text.strip()))
 
 
 def user_said_yes(text):
@@ -76,6 +94,20 @@ class MarkerFilter:
         return "[" + buf, []
 
 
+class SleepWords(FrameProcessor):
+    """'Shut down', 'go offline', 'stop'... said as the whole utterance: Ultron says one line and the page mutes the mic.
+    The words never reach the talker. Sits between STT and the user context aggregator."""
+
+    async def process_frame(self, frame, direction):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, TranscriptionFrame) and is_sleep(frame.text):
+            logger.info(f"Sleep phrase heard ({frame.text.strip()!r}): muting")
+            await self.push_frame(RTVIServerMessageFrame(data={"type": "sleep"}))
+            await self.push_frame(TTSSpeakFrame("[calm] Going dark."))
+            return
+        await self.push_frame(frame, direction)
+
+
 class TaskMarker(FrameProcessor):
     def __init__(self):
         super().__init__()
@@ -83,6 +115,7 @@ class TaskMarker(FrameProcessor):
         self.runner = None  # TaskRunner, set by bot.py
         self.context = None  # LLM context, set by bot.py; read for the approval guard
         self.parked = {}  # task id -> (needs event, time parked): waiting for the user's yes
+        self.reply, self.tasked = "", False  # this reply's spoken text, and whether it started a task
         self.queue = None  # PipelineTask.queue_frames, set by bot.py
         self.bot_speaking = self.user_speaking = False
         self.spoke, self.cut = asyncio.Event(), asyncio.Event()  # since the last report run: bot spoke / run interrupted
@@ -91,6 +124,7 @@ class TaskMarker(FrameProcessor):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMTextFrame):
             text, found = self.filter.feed(frame.text)
+            self.reply += text
             await self._handle(found)
             if text:
                 await self.push_frame(LLMTextFrame(text), direction)
@@ -100,6 +134,8 @@ class TaskMarker(FrameProcessor):
             await self._handle(found)
             if text:
                 await self.push_frame(LLMTextFrame(text), direction)
+            await self._claim_guard(self.reply + text)
+            self.reply, self.tasked = "", False
         elif isinstance(frame, BotStartedSpeakingFrame):
             self.bot_speaking = True
             self.spoke.set()
@@ -120,11 +156,29 @@ class TaskMarker(FrameProcessor):
             elif kind == "approve":
                 await self._approve(value)
             elif kind == "task" and value and self.runner:
+                self.tasked = True
                 tid = self.runner.start(value)
                 # The marker never reaches the saved reply, so note it for the talker's memory.
                 await self.queue([LLMMessagesAppendFrame(
                     [{"role": "user", "content": f"(Note, not from the user: you started task {tid}: {value})"}],
                     run_llm=False)])
+
+    async def _claim_guard(self, reply):
+        """The reply says a unit is on it but wrote no marker: start the task from what the user asked."""
+        # ponytail: skipped while any task runs, so "still checking" status replies don't start duplicates;
+        # a fake claim made during a running task slips through.
+        if self.tasked or not self.runner or self.runner.running or not self.context or not CLAIM.search(reply):
+            return
+        users = [m.get("content") for m in self.context.get_messages() if m.get("role") == "user"]
+        if not users or not isinstance(users[-1], str) or users[-1].startswith(("TASK REPORT", "(Note")):
+            return  # announcing a report or reacting to a note, not answering a request
+        asks = [u.strip() for u in users[1:] if isinstance(u, str) and not u.startswith(("TASK REPORT", "(Note"))][-3:]
+        brief = f"The user asked, by voice: \"{asks[-1]}\""
+        if len(asks) > 1:
+            brief += " Earlier in the conversation they said: " + " / ".join(f'"{a}"' for a in asks[:-1])
+        brief += " Work out what they want done and do it."
+        logger.warning(f"Reply claimed a delegation without a marker ({reply.strip()!r}); starting the task")
+        await self._handle([("task", brief)])
 
     async def _approve(self, value):
         """Run a parked task on the bigger tier, but only if the user themself just said yes."""
@@ -249,6 +303,52 @@ if __name__ == "__main__":  # self-check for the marker filter
         assert len(runner.started) == 1
 
     asyncio.run(approve_check())
+
+    # Sleep phrases: whole utterance only.
+    for said, ok in [("Okay, shut down.", True), ("go offline", True), ("Ultron, go to sleep now.", True), ("Stop.", True),
+                     ("stop listening", True), ("Mute yourself.", True), ("that's all for now", True), ("Goodnight Ultron", True),
+                     ("How do I stop a process?", False), ("shut down my other Mac", False), ("Don't stop", False), ("", False)]:
+        assert is_sleep(said) == ok, said
+
+    async def claim_check():  # a reply that claims a delegation without a marker still starts a task
+        class Ctx:
+            msgs = []
+            def get_messages(self): return self.msgs
+        class Runner:
+            def __init__(self): self.started, self.running = [], {}
+            def start(self, brief, tier="unit"): self.started.append(brief); return len(self.started)
+        sent = []
+        async def queue(frames): sent.extend(frames)
+
+        def fresh(msgs):
+            tm, ctx = TaskMarker(), Ctx()
+            ctx.msgs, tm.context, tm.runner, tm.queue = msgs, ctx, Runner(), queue
+            return tm
+
+        async def reply(tm, text):
+            await tm.process_frame(LLMTextFrame(text), FrameDirection.DOWNSTREAM)
+            await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+
+        sys_msg = {"role": "user", "content": "You are Ultron..."}
+        ask = {"role": "user", "content": "What's using that much storage in the folder?"}
+        tm = fresh([sys_msg, {"role": "user", "content": "How big is my Downloads folder?"}, ask])
+        tm.push_frame = lambda *a, **k: asyncio.sleep(0)
+        await reply(tm, "[quick] Give it a moment.")
+        assert len(tm.runner.started) == 1 and "using that much storage" in tm.runner.started[0] and "Downloads" in tm.runner.started[0]
+
+        tm = fresh([sys_msg, ask]); tm.push_frame = lambda *a, **k: asyncio.sleep(0)
+        await reply(tm, "[quick] Sending a unit. [task: Find what uses space in ~/Downloads.]")
+        assert tm.runner.started == ["Find what uses space in ~/Downloads."]  # marker present: exactly one task
+
+        tm = fresh([sys_msg, {"role": "user", "content": "TASK REPORT (task 1, done): 40 GB"}]); tm.push_frame = lambda *a, **k: asyncio.sleep(0)
+        await reply(tm, "[calm] Unit 1 is back. Sending it to the archive.")
+        assert tm.runner.started == []  # announcing a report is not a new request
+
+        tm = fresh([sys_msg, ask]); tm.push_frame = lambda *a, **k: asyncio.sleep(0)
+        await reply(tm, "[amused] Storage is a mess, as usual.")
+        assert tm.runner.started == []  # no claim, no task
+
+    asyncio.run(claim_check())
     f = MarkerFilter()
     assert f.feed("[calm] Done. [approve: 3]") == ("[calm] Done. ", [("mood", "calm"), ("approve", "3")])
     print("check ok")
