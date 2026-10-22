@@ -22,27 +22,18 @@ final class OrbPanel: NSPanel {
     }
 }
 
-/// Thin overlay over the orb: drag moves the panel, a click without movement expands.
-final class DragView: NSView {
+/// Thin overlay over the orb: a click expands. The orb stays pinned to its corner (no dragging).
+final class ClickView: NSView {
     var onClick: (() -> Void)?
-    var onMoved: (() -> Void)?
-    private var start = NSPoint.zero, origin = NSPoint.zero, moved = false
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with e: NSEvent) {
-        start = NSEvent.mouseLocation; origin = window?.frame.origin ?? .zero; moved = false
-    }
-    override func mouseDragged(with e: NSEvent) {
-        let p = NSEvent.mouseLocation
-        if abs(p.x - start.x) + abs(p.y - start.y) > 3 { moved = true }
-        if moved { window?.setFrameOrigin(NSPoint(x: origin.x + p.x - start.x, y: origin.y + p.y - start.y)) }
-    }
-    override func mouseUp(with e: NSEvent) { moved ? onMoved?() : onClick?() }
+    override func mouseDown(with e: NSEvent) {}
+    override func mouseUp(with e: NSEvent) { onClick?() }
 }
 
-final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
+final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
     static let page = URL(string: "http://localhost:7860/ui/?shell=mac")!
-    static let orbSize = NSSize(width: 220, height: 220)
-    static let fullSize = NSSize(width: 1100, height: 700)
+    static let orbSize = NSSize(width: 96, height: 96)
+    static let margin: CGFloat = 16
 
     private(set) var page = PageState()
     var onState: (() -> Void)?
@@ -50,9 +41,13 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     let panel: OrbPanel
     private let web: WKWebView
     private let glass: NSView
-    private let drag = DragView()
+    private let drag = ClickView()
+    private let close = NSButton()
     private var full = false
-    private var orbOrigin: NSPoint
+    /// Orb corner: bottom right (default) or top right, chosen in the menu.
+    var atTop = UserDefaults.standard.bool(forKey: "orbAtTop") {
+        didSet { UserDefaults.standard.set(atTop, forKey: "orbAtTop"); if !full { panel.setFrame(orbFrame(), display: true) } }
+    }
 
     var visible: Bool { panel.isVisible }
     var isFull: Bool { full }
@@ -83,26 +78,45 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         drag.autoresizingMask = [.width, .height]
         glass.addSubview(drag)
 
-        if let s = UserDefaults.standard.string(forKey: "orbOrigin") {
-            orbOrigin = NSPointFromString(s)
-        } else {
-            let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-            orbOrigin = NSPoint(x: v.maxX - Self.orbSize.width - 24, y: v.minY + 24)
-        }
+        // Close button for full mode (top left, like a window's close button): shrinks back to the orb.
+        close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")
+        close.isBordered = false
+        close.imageScaling = .scaleProportionallyUpOrDown
+        close.contentTintColor = .secondaryLabelColor
+        close.frame = NSRect(x: 18, y: 0, width: 22, height: 22)
+        close.autoresizingMask = [.maxXMargin, .minYMargin]
+        close.isHidden = true
+        glass.addSubview(close)
         super.init()
+        close.target = self
+        close.action = #selector(closeFull)
         web.configuration.userContentController.add(self, name: "ultron")
         web.uiDelegate = self
         web.navigationDelegate = self
         panel.onEscape = { [weak self] in self?.setMode(full: false) }
         drag.onClick = { [weak self] in self?.setMode(full: true) }
-        drag.onMoved = { [weak self] in
-            guard let self else { return }
-            self.orbOrigin = self.panel.frame.origin
-            UserDefaults.standard.set(NSStringFromPoint(self.orbOrigin), forKey: "orbOrigin")
+        panel.delegate = self
+        panel.setFrame(orbFrame(), display: false)
+        // Switching to another app shrinks the full view back to the orb.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                          object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if self?.full == true, app?.processIdentifier != getpid() { self?.setMode(full: false) }
         }
-        panel.setFrame(NSRect(origin: orbOrigin, size: Self.orbSize), display: false)
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
+
+    private func screenFrame() -> NSRect { (NSScreen.main ?? NSScreen.screens[0]).visibleFrame }
+
+    private func orbFrame() -> NSRect {
+        let v = screenFrame(), s = Self.orbSize, m = Self.margin
+        return NSRect(x: v.maxX - s.width - m, y: atTop ? v.maxY - s.height - m : v.minY + m, width: s.width, height: s.height)
+    }
+
+    @objc private func closeFull() { setMode(full: false) }
+
+    // Full view lost focus (clicked elsewhere, another app): back to the orb.
+    func windowDidResignKey(_ n: Notification) { if full { setMode(full: false) } }
 
     func load() { web.load(URLRequest(url: Self.page)) }
 
@@ -114,14 +128,13 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         full = f
         panel.full = f
         drag.isHidden = f
+        close.isHidden = !f
         js("ultron.setMode('\(f ? "full" : "orb")')")
-        var frame = NSRect(origin: orbOrigin, size: Self.orbSize)
-        if f {
-            let v = (panel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-            frame = NSRect(x: v.midX - Self.fullSize.width / 2, y: v.midY - Self.fullSize.height / 2,
-                           width: Self.fullSize.width, height: Self.fullSize.height)
-        }
-        (glass as? NSGlassEffectView)?.cornerRadius = f ? 28 : Self.orbSize.width / 2
+        // Full mode fills the screen (menu bar and Dock stay visible); the orb sits in its corner.
+        let frame = f ? screenFrame() : orbFrame()
+        close.setFrameOrigin(NSPoint(x: 18, y: frame.height - 40))
+        panel.level = f ? .floating : .statusBar
+        (glass as? NSGlassEffectView)?.cornerRadius = f ? 18 : Self.orbSize.width / 2
         panel.orderFrontRegardless()
         if f { panel.makeKey() }
         NSAnimationContext.runAnimationGroup { c in

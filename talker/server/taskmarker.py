@@ -37,10 +37,10 @@ SLEEP = re.compile(r"^\W*(ok(ay)?\W+|alright\W+)?((hey\W+)?ultron\W+)?(please\W+
 
 # Whole-utterance phrases that grow or shrink the menu-bar app's orb window.
 _TAIL = r"(\W+(now|please|ultron))*\W*$"
-EXPAND = re.compile(r"^\W*((hey\W+)?ultron\W+)?(please\W+)?(show (me|yourself|up)|open up|come (out|here)|expand|full screen|"
-                    r"get bigger|show (the )?(full|big) (view|screen))" + _TAIL, re.I)
+EXPAND = re.compile(r"^\W*((hey\W+)?ultron\W+)?(please\W+)?(show (me|yourself|up)|open up|come (out|here)|expand|"
+                    r"(go |switch )?(to )?full ?screen( mode)?|get bigger|show (the )?(full|big) (view|screen))" + _TAIL, re.I)
 COLLAPSE = re.compile(r"^\W*((hey\W+)?ultron\W+)?(please\W+)?(hide( yourself)?|minimi[sz]e|go small|get smaller|shrink|"
-                      r"collapse|go back to (the )?orb)" + _TAIL, re.I)
+                      r"collapse|close( (it|this|the window|full ?screen))?|exit full ?screen|go back( to (the )?orb)?)" + _TAIL, re.I)
 
 
 def is_sleep(text):
@@ -331,6 +331,8 @@ if __name__ == "__main__":  # self-check for the marker filter
         assert is_sleep(said) == ok, said
     for said, kind in [("Show me.", "expand"), ("Ultron, show yourself", "expand"), ("open up please", "expand"),
                        ("Hide.", "collapse"), ("minimize", "collapse"), ("go small now", "collapse"), ("shut down", "sleep"),
+                       ("Go to full screen mode.", "expand"), ("full screen", "expand"), ("close", "collapse"),
+                       ("exit full screen", "collapse"), ("close the app", None),
                        ("Show me the biggest file in Downloads", None), ("hide my files", None), ("what's up", None)]:
         assert control_phrase(said) == kind, (said, control_phrase(said))
 

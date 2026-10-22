@@ -127,6 +127,34 @@ User steps: allow microphone access once, then try it. A locally built app opens
 
 Size: about one to two build sessions after 0.3.1.
 
+### 0.6.1-alpha: Orb fixes (from the user's first try)
+- The orb is pinned to a corner (bottom right, or top right from the menu) and can no longer be dragged. About 96 pt instead of 220.
+- Full mode fills the screen, has a close button (top left), and shrinks back to the orb when the user switches to another app or clicks elsewhere.
+- Voice: "go to full screen", "full screen" expand; "close", "exit full screen", "go back" collapse.
+
+### 0.6.2-alpha: Quick actions on the Mac (no Claude)
+Goal: on-device commands happen in under a second, without sending a unit.
+
+How:
+- **Fast path, no model at all:** common commands said as the whole sentence ("volume 30", "mute", "dark mode", "brightness up", "pause", "open Safari") are matched in code, like the sleep phrases, run at once, and Ultron says a two-word confirmation.
+- **Talker path:** for free phrasing ("it's too bright in here"), the talker writes a `[mac: action value]` marker, which runs instantly the same way. Never a Claude worker.
+- **Fixed list of actions, no free-form commands:**
+  - volume: set, up, down, mute, unmute, check (AppleScript)
+  - brightness: set, up, down, check (`brightness`, already installed)
+  - appearance: dark, light, toggle (System Events; macOS asks once for permission)
+  - media: play, pause, next, previous (Music or Spotify, whichever is running)
+  - apps: open by name (`open -a`)
+  - screen off (`pmset displaysleepnow`)
+- Quitting apps is left out on purpose, since it can lose unsaved work; it stays a Legion task with the Strings gate.
+- Every action is logged to the Strings log as a "mac" entry, so it shows on the Strings card.
+- Files: a new `talker/server/mac_actions.py` (the action list), `taskmarker.py` (fast path and marker), `persona.md`.
+
+Done when: "volume 30" changes the volume within about 1 s of finishing the sentence, "make it brighter" via the talker works without a unit, and a request outside the list ("delete my downloads") still goes to the Legion.
+
+### 0.6.3-alpha: Orb heat
+- Cut the orb's idle drawing cost (about 42% of a core for WebKit drawing plus 11% for the page with the orb visible), which also slows replies while the app is open.
+- A fixed local signing identity so Swift rebuilds stop asking for the mic again (one keychain change, asked first).
+
 ### 0.7-alpha: Wake word (optional mode)
 Goal: a hands-free way to call Ultron, on top of the M4 hotkey. One call opens a whole conversation.
 

@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let orb = OrbController()
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
-    var talk, presence, mute, restart, startStop, login: NSMenuItem!
+    var talk, presence, corner, mute, restart, startStop, login: NSMenuItem!
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menu.delegate = self
@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         talk = add("Talk (⌥ Space)", #selector(toggleMic))
         presence = add("Show presence", #selector(togglePanel))
+        corner = add("Orb at top", #selector(toggleCorner))
         mute = add("Mute", #selector(muteMic))
         menu.addItem(.separator())
         restart = add("Restart Ultron", #selector(restartBackend))
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: actions
     @objc func toggleMic() { orb.setMic(!orb.page.mic); if orb.page.mic { orb.show() } }
     @objc func muteMic() { orb.setMic(false) }
+    @objc func toggleCorner() { orb.atTop.toggle() }
     @objc func togglePanel() { orb.visible ? orb.hide() : orb.show() }
     @objc func restartBackend() { backend.note("menu: Restart Ultron"); backend.owned ? backend.restart() : orb.load() }  // attached: only reload
     @objc func toggleBackend() {
@@ -68,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ m: NSMenu) {
         presence.title = orb.visible ? "Hide" : "Show presence"
+        corner.state = orb.atTop ? .on : .off
         mute.isEnabled = orb.page.mic
         talk.state = orb.page.mic ? .on : .off
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
