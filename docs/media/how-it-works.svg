@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">
+  <style>
+    .box{fill:#17171a;stroke:rgba(255,255,255,.14)}
+    .t{fill:#f2efe9;font-size:17px}
+    .s{fill:#8f8a82;font-size:13px}
+    .h{fill:#8f8a82;font-size:12px;letter-spacing:.16em}
+    .a{fill:#FAC775}.b{fill:#9CC8F0}.r{fill:#F09595}
+    .line{stroke:#5a5650;stroke-width:1.6;fill:none;marker-end:url(#arr)}
+    .flow{stroke:#FAC775;stroke-width:2;fill:none;stroke-dasharray:4 10;animation:f 1.4s linear infinite}
+    @keyframes f{to{stroke-dashoffset:-28}}
+  </style>
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5a5650"/></marker></defs>
+  <rect width="1000" height="470" rx="18" fill="#0d0d0f"/>
+
+  <!-- you -->
+  <rect class="box" x="30" y="185" width="150" height="100" rx="14"/>
+  <text class="t" x="105" y="228" text-anchor="middle">You</text>
+  <text class="s" x="105" y="252" text-anchor="middle">talk, or press</text>
+  <text class="s" x="105" y="270" text-anchor="middle">⌥ Space</text>
+
+  <!-- on your mac -->
+  <rect x="225" y="40" width="350" height="390" rx="16" fill="none" stroke="rgba(250,199,117,.35)" stroke-dasharray="5 6"/>
+  <text class="h" x="245" y="66">ON YOUR MAC · WORKS OFFLINE</text>
+  <rect class="box" x="250" y="85" width="300" height="62" rx="12"/>
+  <text class="t" x="270" y="112">Ears</text><text class="s" x="270" y="132">hears you, knows when you're done</text>
+  <rect class="box" x="250" y="165" width="300" height="62" rx="12"/>
+  <text class="t" x="270" y="192">Ultron's mind</text><text class="s" x="270" y="212">a small local AI, in character</text>
+  <rect class="box" x="250" y="245" width="300" height="62" rx="12"/>
+  <text class="t" x="270" y="272">Voice</text><text class="s" x="270" y="292">speaks back, with captions</text>
+  <rect class="box" x="250" y="325" width="300" height="80" rx="12"/>
+  <text class="t" x="270" y="352">Quick actions</text><text class="s" x="270" y="372">volume, brightness, battery,</text><text class="s" x="270" y="390">opening apps: done on the spot</text>
+
+  <!-- gate -->
+  <rect class="box" x="610" y="165" width="150" height="140" rx="14" stroke="rgba(156,200,240,.5)"/>
+  <text class="t b" x="685" y="200" text-anchor="middle">Strings</text>
+  <text class="s" x="685" y="226" text-anchor="middle">checks every step</text>
+  <text class="s" x="685" y="244" text-anchor="middle">a unit takes; asks</text>
+  <text class="s" x="685" y="262" text-anchor="middle">you before anything</text>
+  <text class="s" x="685" y="280" text-anchor="middle">risky</text>
+
+  <!-- units -->
+  <rect x="790" y="40" width="185" height="390" rx="16" fill="none" stroke="rgba(240,149,149,.35)" stroke-dasharray="5 6"/>
+  <text class="h" x="805" y="66">LEGION · ONLINE</text>
+  <rect class="box" x="805" y="85" width="155" height="90" rx="12"/>
+  <text class="t a" x="822" y="113">Unit</text><text class="s" x="822" y="135">small jobs,</text><text class="s" x="822" y="153">cheapest model</text>
+  <rect class="box" x="805" y="190" width="155" height="90" rx="12"/>
+  <text class="t a" x="822" y="218">Squad</text><text class="s" x="822" y="240">bigger jobs,</text><text class="s" x="822" y="258">asks you first</text>
+  <rect class="box" x="805" y="295" width="155" height="110" rx="12"/>
+  <text class="t r" x="822" y="323">Legion</text><text class="s" x="822" y="345">the heavy stuff,</text><text class="s" x="822" y="363">strongest model,</text><text class="s" x="822" y="381">asks you first</text>
+
+  <!-- arrows -->
+  <path class="line" d="M180 225 H245"/>
+  <path class="line" d="M550 196 C580 196 585 225 606 228"/>
+  <path class="line" d="M760 235 H800"/>
+  <path class="line" d="M245 285 H186"/>
+  <path class="flow" d="M180 235 H250 M550 205 C580 205 585 235 610 238 M760 245 H805"/>
+  <text class="s" x="575" y="150" fill="#8f8a82">"send a unit"</text>
+  <text class="s" x="40" y="330">results come back</text>
+  <text class="s" x="40" y="348">in Ultron's voice</text>
+</svg>

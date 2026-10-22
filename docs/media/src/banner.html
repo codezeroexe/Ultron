@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Source for docs/media/banner.gif. Captured with a headless browser; uses the app's real orb (orb.js). -->
+<html><head><meta charset="utf-8"><title>Ultron banner</title>
+<style>
+html,body{margin:0;background:#0a0a0b;overflow:hidden}
+.b{position:relative;width:1200px;height:400px;
+  background:radial-gradient(circle at 24% 50%,rgba(250,199,117,.10),transparent 38%),radial-gradient(circle at 85% 20%,rgba(156,200,240,.07),transparent 40%),#0a0a0b;
+  font-family:"SF Mono",ui-monospace,Menlo,monospace;color:#f2efe9}
+canvas{position:absolute;left:40px;top:0;width:400px;height:400px}
+.t{position:absolute;left:470px;top:108px}
+h1{margin:0;font-size:92px;font-weight:300;letter-spacing:.32em}
+p{margin:14px 0 0;font-size:21px;color:#c9c3b8;letter-spacing:.02em;font-weight:300}
+.tags{margin-top:26px;display:flex;gap:10px}
+.tags span{font-size:14px;color:#8f8a82;border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:6px 14px}
+.tags span b{color:#FAC775;font-weight:400}
+</style></head><body><div class="b">
+<canvas id="orb"></canvas>
+<div class="t"><h1>ULTRON</h1>
+<p>A voice assistant that lives on your Mac<br>and sends a legion of AI units to do the work.</p>
+<div class="tags"><span>talks <b>locally</b></span><span>works with <b>Claude</b></span><span>asks before <b>anything risky</b></span></div></div>
+</div>
+<script src="../../../talker/server/ui/orb.js"></script>
+<script>
+const cv = document.getElementById("orb"), dpr = devicePixelRatio || 1;
+cv.width = cv.height = 400 * dpr;
+const orb = new Orb(cv, .3); orb.detail = 1; orb.state = "speak";
+orb.units = [{ id: 1, status: "running" }, { id: 2, status: "running" }];
+(function frame(ms) { requestAnimationFrame(frame); orb.draw(ms / 1000); })(0);
+</script></body></html>
