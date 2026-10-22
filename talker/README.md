@@ -82,3 +82,7 @@ npm run dev
 
 # Navigate to URL shown in terminal in your web browser
 ```
+
+# Run as a Mac app
+
+The menu-bar app that floats the Ultron orb over your desktop lives in [mac/](../mac/). See [mac/README.md](../mac/README.md) for how to build it and what each menu item does.

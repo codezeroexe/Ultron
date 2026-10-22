@@ -35,8 +35,22 @@ SLEEP = re.compile(r"^\W*(ok(ay)?\W+|alright\W+)?((hey\W+)?ultron\W+)?(please\W+
                    r"(\W+(now|for now|ultron|please|for (a bit|a while|the (day|night))))*\W*$", re.I)
 
 
+# Whole-utterance phrases that grow or shrink the menu-bar app's orb window.
+_TAIL = r"(\W+(now|please|ultron))*\W*$"
+EXPAND = re.compile(r"^\W*((hey\W+)?ultron\W+)?(please\W+)?(show (me|yourself|up)|open up|come (out|here)|expand|full screen|"
+                    r"get bigger|show (the )?(full|big) (view|screen))" + _TAIL, re.I)
+COLLAPSE = re.compile(r"^\W*((hey\W+)?ultron\W+)?(please\W+)?(hide( yourself)?|minimi[sz]e|go small|get smaller|shrink|"
+                      r"collapse|go back to (the )?orb)" + _TAIL, re.I)
+
+
 def is_sleep(text):
     return bool(text and SLEEP.match(text.strip()))
+
+
+def control_phrase(text):
+    """'sleep', 'expand', 'collapse' or None. Whole utterance only."""
+    t = (text or "").strip()
+    return "sleep" if SLEEP.match(t) else "expand" if EXPAND.match(t) else "collapse" if COLLAPSE.match(t) else None
 
 
 def user_said_yes(text):
@@ -94,16 +108,19 @@ class MarkerFilter:
         return "[" + buf, []
 
 
-class SleepWords(FrameProcessor):
-    """'Shut down', 'go offline', 'stop'... said as the whole utterance: Ultron says one line and the page mutes the mic.
-    The words never reach the talker. Sits between STT and the user context aggregator."""
+class ControlWords(FrameProcessor):
+    """Whole-utterance commands that never reach the talker. Sits between STT and the user context aggregator.
+    'Shut down', 'go offline', 'stop'...: Ultron says one line and the page mutes the mic.
+    'Show me' / 'hide': the menu-bar app grows or shrinks the orb window (no reply)."""
 
     async def process_frame(self, frame, direction):
         await super().process_frame(frame, direction)
-        if isinstance(frame, TranscriptionFrame) and is_sleep(frame.text):
-            logger.info(f"Sleep phrase heard ({frame.text.strip()!r}): muting")
-            await self.push_frame(RTVIServerMessageFrame(data={"type": "sleep"}))
-            await self.push_frame(TTSSpeakFrame("[calm] Going dark."))
+        kind = control_phrase(frame.text) if isinstance(frame, TranscriptionFrame) else None
+        if kind:
+            logger.info(f"Control phrase heard ({frame.text.strip()!r}): {kind}")
+            await self.push_frame(RTVIServerMessageFrame(data={"type": kind}))
+            if kind == "sleep":
+                await self.push_frame(TTSSpeakFrame("[calm] Going dark."))
             return
         await self.push_frame(frame, direction)
 
@@ -116,6 +133,7 @@ class TaskMarker(FrameProcessor):
         self.context = None  # LLM context, set by bot.py; read for the approval guard
         self.parked = {}  # task id -> (needs event, time parked): waiting for the user's yes
         self.reply, self.tasked = "", False  # this reply's spoken text, and whether it started a task
+        self.mine = set()  # ids of tasks this session started; the server routes their events back here
         self.queue = None  # PipelineTask.queue_frames, set by bot.py
         self.bot_speaking = self.user_speaking = False
         self.spoke, self.cut = asyncio.Event(), asyncio.Event()  # since the last report run: bot spoke / run interrupted
@@ -158,6 +176,7 @@ class TaskMarker(FrameProcessor):
             elif kind == "task" and value and self.runner:
                 self.tasked = True
                 tid = self.runner.start(value)
+                self.mine.add(tid)
                 # The marker never reaches the saved reply, so note it for the talker's memory.
                 await self.queue([LLMMessagesAppendFrame(
                     [{"role": "user", "content": f"(Note, not from the user: you started task {tid}: {value})"}],
@@ -193,6 +212,7 @@ class TaskMarker(FrameProcessor):
             return
         del self.parked[tid]
         new = self.runner.start(ev["brief"], ev["need"])
+        self.mine.add(new)
         logger.info(f"Task {tid} approved for {ev['need']} as task {new}")
         await self._ui({**ev, "status": "approved"})
 
@@ -309,6 +329,10 @@ if __name__ == "__main__":  # self-check for the marker filter
                      ("stop listening", True), ("Mute yourself.", True), ("that's all for now", True), ("Goodnight Ultron", True),
                      ("How do I stop a process?", False), ("shut down my other Mac", False), ("Don't stop", False), ("", False)]:
         assert is_sleep(said) == ok, said
+    for said, kind in [("Show me.", "expand"), ("Ultron, show yourself", "expand"), ("open up please", "expand"),
+                       ("Hide.", "collapse"), ("minimize", "collapse"), ("go small now", "collapse"), ("shut down", "sleep"),
+                       ("Show me the biggest file in Downloads", None), ("hide my files", None), ("what's up", None)]:
+        assert control_phrase(said) == kind, (said, control_phrase(said))
 
     async def claim_check():  # a reply that claims a delegation without a marker still starts a task
         class Ctx:

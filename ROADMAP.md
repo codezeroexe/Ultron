@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.5-alpha
+## Where we are now: 0.6-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -102,8 +102,12 @@ Work:
 
 Done when: median under 1 s over 20 live turns, both new checks pass.
 
-### 0.6-alpha: M4, menu-bar app with the floating glass orb
+### 0.6-alpha: M4, menu-bar app with the floating glass orb — shipped 2026-10-22
+Status: built by subagents to `plans/0.6-M4.md`, reviewed and checked. Works: the app starts and stops the backend (nothing left after quit), restarts it about 12 s after it dies and the orb reconnects by itself, the orb connects with the mic, a task started from a connection that then closes is still reported in the orb's session, `run.sh` picks a free talker port and stops cleanly on SIGTERM. Fixed during checks: the backend restart watcher never fired (now a blocking wait on a thread); the Python server hung on shutdown while the orb stayed connected (2 s limit); workers could not find `claude` from the app (`~/.local/bin` on the backend PATH); a hidden orb kept drawing (`ultron.setVisible`). Open, for 0.6.1: idle cost with the orb visible is high (about 42% of a core for WebKit drawing plus 11% for the page) and it competes with the talker and voice for the graphics chip, so replies slow down while the app is open (speed check 2.76 s median with the app open, 1.2-1.8 s without); the speed check cannot share the backend with the open app; "331.5" is split at the decimal point when spoken; a report cut off before speech is retried and partly repeated; macOS asks for the mic again after every Swift rebuild (a fixed local signing identity would stop that). Not yet tried by the user: hotkey tap and hold, the orb over a full-screen app, drag, expand and collapse, "show me" and "hide", notifications.
+
 Goal: Ultron lives in the menu bar and floats over everything, instead of in a browser tab.
+
+Detailed build plan, contracts and subagent split: `plans/0.6-M4.md`.
 
 Needs 0.3.1 first: the orb sits on screen all day, so it must be cheap to run.
 

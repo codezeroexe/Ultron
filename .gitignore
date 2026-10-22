@@ -20,3 +20,5 @@ expressive-test/
 # Web client deps
 node_modules/
 .DS_Store
+mac/.build/
+mac/build/

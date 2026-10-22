@@ -44,7 +44,7 @@ from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
 
 from tts_mlx_isolated import TTSMLXIsolated
 from tasks import TaskRunner
-from taskmarker import SleepWords, TaskMarker
+from taskmarker import ControlWords, TaskMarker
 
 load_dotenv(override=True)
 
@@ -118,6 +118,22 @@ class StageTimer(BaseObserver):
             t.clear()
 
 
+SESSIONS = []  # TaskMarker of each connected page, newest last
+PENDING = []  # task results that ended while no page was connected; reported to the next session
+
+
+async def route_task_event(event):
+    """Send a task event to the session that started the task, else the newest session, else keep the result."""
+    owner = next((m for m in SESSIONS if event["id"] in m.mine), SESSIONS[-1] if SESSIONS else None)
+    if owner:
+        await owner.on_task_event(event)
+    elif event["status"] in ("done", "failed", "needs"):
+        PENDING.append(event)
+
+
+TASKS = TaskRunner(route_task_event)  # server-wide: a closed or reloaded page no longer cancels tasks
+
+
 async def run_bot(webrtc_connection):
     transport = SmallWebRTCTransport(
         webrtc_connection=webrtc_connection,
@@ -173,9 +189,10 @@ async def run_bot(webrtc_connection):
     rtvi = RTVIProcessor(config=RTVIConfig(config=[]))
 
     # Background tasks: the talker writes [task: ...]; the marker starts a Claude worker run and reports back.
+    # The runner is server-wide, so tasks outlive the page that started them.
     marker = TaskMarker()
-    task_runner = TaskRunner(marker.on_task_event)
-    marker.runner = task_runner
+    marker.runner = TASKS
+    SESSIONS.append(marker)
     marker.context = context  # read-only: the approval guard checks the user's own last words
 
     pipeline = Pipeline(
@@ -183,7 +200,7 @@ async def run_bot(webrtc_connection):
             transport.input(),
             stt,
             rtvi,
-            SleepWords(),
+            ControlWords(),
             context_aggregator.user(),
             llm,
             marker,
@@ -210,12 +227,15 @@ async def run_bot(webrtc_connection):
         await rtvi.set_bot_ready()
         # Kick off the conversation
         await task.queue_frames([context_aggregator.user().get_context_frame()])
+        while PENDING:  # results that finished while no page was connected: report them in this session
+            await marker.on_task_event(PENDING.pop(0))
 
     # SmallWebRTC's event is on_client_disconnected; ending the task frees the session's TTS worker.
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
-        logger.info("Client disconnected, ending session")
-        task_runner.cancel_all()  # ponytail: tasks die with the session; keep them alive once the menu-bar app reconnects
+        logger.info("Client disconnected, ending session (its tasks keep running)")
+        if marker in SESSIONS:
+            SESSIONS.remove(marker)
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)
@@ -303,4 +323,5 @@ if __name__ == "__main__":
     import mlx_whisper, numpy as np
 
     mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=STT_MODEL)
-    uvicorn.run(app, host=args.host, port=args.port)
+    # A connected page would hold a graceful shutdown open forever; 2 s is enough to finish in-flight requests.
+    uvicorn.run(app, host=args.host, port=args.port, timeout_graceful_shutdown=2)
