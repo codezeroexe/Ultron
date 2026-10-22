@@ -244,6 +244,15 @@ async def run_bot(webrtc_connection):
 
 
 app.mount("/client", SmallWebRTCPrebuiltUI)  # Pipecat's test page, kept as a fallback
+@app.middleware("http")
+async def ui_no_cache(request, call_next):
+    """The page and orb.js change between versions; make the app's web view revalidate them (cheap, ETag)."""
+    resp = await call_next(request)
+    if request.url.path.startswith("/ui"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 app.mount("/ui", StaticFiles(directory=Path(__file__).parent / "ui", html=True), name="ui")  # presence view
 
 

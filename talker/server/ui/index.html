@@ -34,12 +34,16 @@ html.shell,html.shell body{background:transparent}
 html.shell .bg,html.shell #wake,html.shell .vig{display:none}
 html.orb .hd,html.orb .tr,html.orb .talk,html.orb .card,html.orb .mic,html.orb .vig{display:none}
 html.orb #big{left:50%;top:50%;height:100vmin}
+#morph{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}
+html.morphing #morph{display:block}
+html.morphing #big{visibility:hidden}
+html.morphing .hd,html.morphing .tr,html.morphing .talk,html.morphing .card,html.morphing .mic{opacity:var(--ui,0)}
 html.shell:not(.orb) .hd{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
 </style><script>if(/[?&]shell=mac\b/.test(location.search))document.documentElement.className="shell orb"</script></head><body>
 <div class="bg" id="bg"></div><div class="vig"></div>
 <div class="hd">ULTRON<span id="hd">asleep</span></div>
 <div class="tr"><span id="clock"></span><br>space · mute</div>
-<canvas id="big" width="900" height="900"></canvas>
+<canvas id="big" width="900" height="900"></canvas><canvas id="morph"></canvas>
 <div class="talk"><div class="you" id="you"></div><div class="line" id="line"></div></div>
 <div class="card" style="top:9vh"><h4>TASKS</h4><div id="tasks"><div class="empty">Nothing running.</div></div></div>
 <div class="card str" style="top:58vh"><h4>STRINGS</h4><div id="strings"><div class="empty">No decisions yet.</div></div></div>
@@ -49,7 +53,10 @@ html.shell:not(.orb) .hd{left:calc(2.4vw + 64px)} /* room for the app's close an
 <script>
 const $ = id => document.getElementById(id);
 const orb = new Orb($("big"), .28); orb.ext = 0;
+// The corner bubble shows the light version of the orb, the full view the detailed one.
+const orbLook = m => { orb.detail = m === "orb" ? 0 : 1; orb.S = m === "orb" ? .3 : .28; };
 const SHELL = document.documentElement.classList.contains("shell");
+orbLook(SHELL ? "orb" : "full");
 let mood = "calm", state = "idle", muted = SHELL, micTrack = null, micStream = null, dc = null, mode = SHELL ? "orb" : "full", connected = false, conn = null, retryT = 0;
 const setHd = () => $("hd").textContent = `${mood} · ${SHELL && !connected ? "connecting…" : muted ? "asleep · space to wake" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
 let thinkTimer = 0;
@@ -76,9 +83,37 @@ async function micOn() {
 }
 function micOff() { micTrack?.stop(); micTrack = micStream = null; conn?.tx.sender.replaceTrack(null); }
 function setMic(on) { muted = !on; if (SHELL) (on ? micOn().catch(() => {}) : micOff()); else if (micTrack) micTrack.enabled = on; setHd(); report(); }
-function setMode(m) { mode = m === "full" ? "full" : "orb"; document.documentElement.classList.toggle("orb", mode === "orb"); requestAnimationFrame(fit); report(); }
+function setMode(m) { mode = m === "full" ? "full" : "orb"; morph = null; orbLook(mode);
+  const h = document.documentElement.classList; h.toggle("orb", mode === "orb"); h.remove("morphing"); fit(); report(); }
+// The app's grow/shrink: the app morphs its glass while this page, kept at full-screen size, draws the orb moving
+// between the corner and the full view with its detail filling in. `rect` is the corner bubble in page pixels.
+// The app ends it with setMode() once its glass has settled.
+let morph = null;
+function startMorph(full, rect, dur) { morph = { full, rect, dur, t0: null }; }
+function morphFrame(t) {
+  const W = innerWidth, H = innerHeight, cv = $("morph"), h = document.documentElement.classList;
+  if (morph.t0 == null) {
+    if (W < 300) return false;  // growing: wait until the app has made the page full size
+    morph.t0 = t; h.remove("orb"); h.add("morphing"); orbLook("full");
+    cv.width = Math.round(W * devicePixelRatio); cv.height = Math.round(H * devicePixelRatio);
+  }
+  const q = clamp((t - morph.t0) / (morph.dur * 1000)), p = morph.full ? morphEase(q) : 1 - morphEase(q), r = morph.rect, k = devicePixelRatio;
+  const L = (a, b) => a + (b - a) * p, x = cv.getContext("2d");
+  document.documentElement.style.setProperty("--ui", clamp((p - .72) / .28));
+  x.clearRect(0, 0, cv.width, cv.height); x.save(); x.scale(k, k);
+  const bx = L(r.x, 0), by = L(r.y, 0), bw = L(r.w, W), bh = L(r.h, H), br = L(r.w / 2, 18);
+  x.beginPath(); x.roundRect(bx, by, bw, bh, br); x.clip(); x.scale(1 / k, 1 / k);
+  orb.step(t / 1000);
+  orb.render(x, t / 1000, L(r.x + r.w / 2, W * .4) * k, L(r.y + r.h / 2, H * .4) * k, L(.3 * r.w, .28 * Math.min(.66 * H, .58 * W)) * k, p);
+  x.restore(); return true;
+}
+// cubic-bezier(0.32, 0.72, 0, 1), the app's curve
+function morphEase(t) { const [x1, y1, x2, y2] = [.32, .72, 0, 1], bez = (u, a, b) => 3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * b + u * u * u;
+  let u = t; for (let i = 0; i < 8; i++) { const dx = 3 * (1 - u) * (1 - u) * x1 + 6 * (1 - u) * u * (x2 - x1) + 3 * u * u * (1 - x2); if (Math.abs(dx) < 1e-6) break; u = clamp(u - (bez(u, x1, x2) - t) / dx); } return bez(u, y1, y2); }
+// Shrinking ends when the app makes the page small again: switch to the corner look before that frame paints.
+addEventListener("resize", () => { if (morph && !morph.full && innerWidth < 300) setMode("orb"); });
 let hidden = false;  // the app hid the orb window: skip drawing (the app keeps the page running, so rAF would too)
-window.ultron = { setMode, setMic, toggleMic: () => setMic(muted), setVisible: v => { hidden = !v; }, state: () => ({ ...snap(), mode, hidden }) };
+window.ultron = { setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { hidden = !v; }, state: () => ({ ...snap(), mode, hidden }) };
 // orb canvas backing size follows its CSS size x devicePixelRatio (shell only; the browser keeps 900)
 function fit() { if (!SHELL) return; const s = Math.min(1100, Math.round($("big").clientWidth * devicePixelRatio)); if (s > 0 && s !== $("big").width) { $("big").width = $("big").height = s; orb.resize(); } }
 let fitT = 0;  // resize the canvas once the window settles, not on every frame of the app's transition
@@ -238,7 +273,8 @@ addEventListener("keydown", e => {
 const FPS = { speak: 60, think: 30, task: 30, listen: 30, idle: 20 };
 let lastDraw = -1e9;
 (function draw(t) {
-  if (!hidden && t - lastDraw >= 1000 / (FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }
-  requestAnimationFrame(draw);
+  requestAnimationFrame(draw);  // first, so one bad frame can't stop the orb for good
+  if (morph && morphFrame(t)) lastDraw = t;  // every frame while the app morphs
+  else if (!hidden && t - lastDraw >= 1000 / (FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }
 })(0);
 </script></body></html>

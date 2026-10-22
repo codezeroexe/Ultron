@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.6.3-alpha
+## Where we are now: 0.6.4-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -166,7 +166,16 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - Glass tint lighter after the user's look, and the same in the orb and the full view (the page's own dark vignette is off in the app).
 - Not yet tried live: dark/light mode (macOS asks once for permission), media, opening apps, screen off. The look of the new animation still needs the user's eyes.
 
-### 0.6.4-alpha: Orb heat
+### 0.6.4-alpha: Mini orb and a live grow/shrink — shipped 2026-10-22
+- The orb has a detail level. The 120 pt corner bubble shows a light version (about 260 round dots, broad ripples, one bold cube, one task satellite, three approval strings) with the same glow and glass; the full view keeps the detailed orb. Mock: `talker/server/ui/mock-mini-orb.html`.
+- Its dots are a subset of the full orb's dots, so growing into the full view fills the detail in: more and finer dots, the inner sphere, second cube and sparks fade in while the glass grows and the orb moves to its spot. Shrinking runs it backwards.
+- How: the page stays at full-screen size during the morph and draws the orb inside the same moving glass shape, using the app's curve and timing; the app ends it once its glass settles. The page is never resized frame by frame.
+- The mini orb draws several times faster than the full one at the corner size, which should help heat.
+- The server tells the app's web view to revalidate the page files, so an update is never hidden by a cached old file.
+- The stale shadow left under the orb after shrinking is fixed.
+- Not yet seen by the user in the app.
+
+### 0.6.5-alpha: Orb heat
 - Cut the orb's idle drawing cost (about 42% of a core for WebKit drawing plus 11% for the page with the orb visible), which also slows replies while the app is open.
 - A fixed local signing identity so Swift rebuilds stop asking for the mic again (one keychain change, asked first).
 
@@ -296,3 +305,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-21: 0.2-alpha done (Strings gate live tests). 0.3-alpha built (talker plus worker, presence view). Voice v8 acting layer.
 - 2026-10-22: Roadmap written. 0.3.1-alpha shipped: clean monotone voice, task announcements retry when cut off, captions follow the audio, orb redraw cap. 0.4-alpha shipped: Haiku by default, Sonnet or Opus only after the user's yes (checked in code), step and time caps per tier, tier on the task card, orb "thinking" and "awaiting approval" states, user CLAUDE.md no longer loaded by the worker, `run.sh` talker port configurable (`ULTRON_LLM_PORT`). 0.4.1-alpha: captions stream word by word in time with the voice (Pipecat's own caption arrived after each sentence played); orb back to 20/30/60 frames per second (idle/listening/speaking) with smoothed voice motion, since the lower caps looked choppy. 0.4.2-alpha: saying "shut down", "go offline", "stop" and similar as the whole sentence makes Ultron say "Going dark." and mute the mic (space wakes him); a reply that claims a unit is out but has no task marker now starts the task anyway, since the talker was faking delegations. M4 (menu-bar app) added as 0.6-alpha; wake word moved to 0.7 as an optional mode; Legion to 0.8; daily-ready stage folded into M4.
 - 2026-10-22: 0.6.3-alpha: quick actions understand normal phrasing and follow-ups, levels are read back, made-up levels are caught and corrected, persona never insists when told it's wrong; dark glass, buttons moved, smooth enlarge animation. Orb heat moved to 0.6.4.
+- 2026-10-22: 0.6.4-alpha: light mini orb in the corner, detailed orb in full view, the grow/shrink fills the detail in live. Orb heat moved to 0.6.5.

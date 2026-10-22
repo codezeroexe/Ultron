@@ -47,7 +47,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private let close = NSButton()
     private let quit = NSButton()
     private var full = false
-    private var morph: (from: NSRect, to: NSRect, r0: CGFloat, r1: CGFloat, t0: CFTimeInterval, dur: Double, shown: Bool)?
+    private var morph: (from: NSRect, to: NSRect, r0: CGFloat, r1: CGFloat, t0: CFTimeInterval, dur: Double)?
     private var link: CADisplayLink?
     /// Orb corner: bottom right (default) or top right, chosen in the menu.
     var atTop = UserDefaults.standard.bool(forKey: "orbAtTop") {
@@ -155,8 +155,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     }
 
     /// Grow the orb into the full view or shrink it back. The glass morphs (frame and corner radius, one step
-    /// per display frame); the page is faded out, laid out once at its final size, and faded back in near the
-    /// end. Resizing the live page every frame is what looked choppy before.
+    /// per display frame). The page stays at full-screen size during the morph (never resized frame by frame,
+    /// which looked choppy) and draws the orb moving and gaining detail inside the same moving glass shape.
     func setMode(full f: Bool) {
         guard f != full || !panel.isVisible else { return }
         full = f
@@ -174,18 +174,17 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.setFrame(screen, display: false)
         let local = { (r: NSRect) in r.offsetBy(dx: -screen.minX, dy: -screen.minY) }
         glass.frame = local(from)
-        NSAnimationContext.runAnimationGroup({ c in
-            c.duration = 0.1
-            web.animator().alphaValue = 0
-        }, completionHandler: { [self] in
-            guard full == f else { return }  // reversed meanwhile
-            web.frame = local(to)  // one layout at the final size while hidden
-            web.layer?.cornerRadius = f ? 18 : Self.orbSize.width / 2
-            js("ultron.setMode('\(f ? "full" : "orb")')")
-        })
+        web.alphaValue = 1
+        let dur = f ? 0.46 : 0.38
+        let o = orbFrame()  // the corner bubble in page pixels (top-left origin)
+        if f { web.frame = local(o) }  // keep the page where it is on screen until it grows
+        let rect = "{x:\(o.minX - screen.minX),y:\(screen.maxY - o.maxY),w:\(o.width),h:\(o.height)}"
+        web.evaluateJavaScript("window.ultron && ultron.morph(\(f), \(rect), \(dur))") { [self] _, _ in
+            // Growing: make the page full size now; it starts drawing the morph once it sees the new size.
+            if f && full { web.frame = local(screen); web.layer?.cornerRadius = 18 }
+        }
         panel.orderFrontRegardless()
-        morph = (local(from), local(to), glass.cornerRadius, f ? 18 : Self.orbSize.width / 2,
-                 CACurrentMediaTime(), f ? 0.46 : 0.38, false)
+        morph = (local(from), local(to), glass.cornerRadius, f ? 18 : Self.orbSize.width / 2, CACurrentMediaTime(), dur)
         if link == nil {
             link = container.displayLink(target: self, selector: #selector(tick))
             link?.add(to: .main, forMode: .common)
@@ -200,19 +199,12 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         glass.frame = NSRect(x: mix(m.from.minX, m.to.minX), y: mix(m.from.minY, m.to.minY),
                              width: mix(m.from.width, m.to.width), height: mix(m.from.height, m.to.height))
         glass.cornerRadius = mix(m.r0, m.r1)
-        if t >= 0.72 && !m.shown {  // the glass is all but there: bring the page in
-            morph?.shown = true
-            NSAnimationContext.runAnimationGroup { c in
-                c.duration = 0.22
-                c.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                web.animator().alphaValue = 1
-            }
-        }
         guard t >= 1 else { return }
         morph = nil
         link?.invalidate()
         link = nil
         settle(m.to.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY))
+        js("ultron.setMode('\(full ? "full" : "orb")')")  // ends the page's morph
         panel.level = full ? .floating : .statusBar
         panel.ignoresMouseEvents = false
         panel.hasShadow = true
