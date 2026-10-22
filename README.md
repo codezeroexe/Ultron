@@ -146,6 +146,6 @@ Then start the voice with `talker/run.sh`, and build and open the app as describ
 
 ## Credits
 
-Ultron's voice pipeline started as a fork of Kwindla Kramer's [macos-local-voice-agents](https://github.com/kwindla/macos-local-voice-agents), the Pipecat example of a fully local voice agent on macOS, and it stands on the open models listed above. The units are powered by Anthropic's Claude.
+**Thanks to [Kwindla Kramer](https://github.com/kwindla)**: Ultron's voice pipeline (`talker/`) started as a fork of his [macos-local-voice-agents](https://github.com/kwindla/macos-local-voice-agents), the Pipecat example of a fully local voice agent on macOS (forked at upstream commit `bc41d13`). The parts that come from it remain his work, under his terms. Ultron also stands on [Pipecat](https://github.com/pipecat-ai/pipecat) and the open models listed above.
 
 Not affiliated with Marvel or Anthropic. The name is a nod, not a claim.

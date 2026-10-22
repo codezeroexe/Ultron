@@ -1,3 +1,5 @@
+> **Credit:** this folder started as a fork of [kwindla/macos-local-voice-agents](https://github.com/kwindla/macos-local-voice-agents) by Kwindla Kramer (upstream commit `bc41d13`). The text below is the upstream README, kept as it was. Ultron's changes are described in the main [README](../README.md) and [ROADMAP](../ROADMAP.md).
+
 # Local voice agents on macOS with Pipecat
 
 ![screenshot](assets/debug-console-screenshot.png)
