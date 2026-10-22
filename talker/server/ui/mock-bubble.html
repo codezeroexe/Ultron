@@ -1,0 +1,139 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orb bubble mock</title>
+<style>
+:root{--ink:#f2efe9;--soft:#c9c3b8;--dim:#8f8a82;--line:rgba(255,255,255,.12);--red:#F09595;--amber:#FAC775;--blue:#9CC8F0}
+html,body{margin:0;background:#101010;color:var(--ink);font-family:"Geist Mono",ui-monospace,SFMono-Regular,monospace}
+.page{padding:20px 16px 40px;max-width:1100px;margin:0 auto}
+.page>h1{font-size:14px;letter-spacing:.18em;font-weight:500;margin:0 0 6px}
+.page>p{font-size:12.5px;color:var(--dim);line-height:1.6;margin:0 0 14px;max-width:780px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;align-items:center}
+button.ctl{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer}
+button.ctl.on{border-color:#E24B4A;color:var(--red)}
+/* a corner of the desktop */
+.desk{position:relative;height:460px;border-radius:14px;overflow:hidden;
+  background:radial-gradient(circle at 20% 30%,#3b5b8c,transparent 45%),radial-gradient(circle at 80% 70%,#8a4b3a,transparent 40%),radial-gradient(circle at 50% 100%,#2f6b5e,transparent 45%),#1d2230}
+.desk .app{position:absolute;left:24px;top:24px;right:240px;bottom:24px;border-radius:12px;background:rgba(240,240,240,.08);border:1px solid rgba(255,255,255,.08)}
+.orbwrap{position:absolute;right:16px;width:120px;height:120px;border-radius:60px;overflow:hidden;
+  background:rgba(22,22,24,.55);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.45)}
+.orbwrap canvas{width:120px;height:120px;display:block}
+/* the bubble: same dark glass as the orb */
+.bubble{position:absolute;right:148px;max-width:330px;min-width:180px;padding:12px 15px;border-radius:18px;
+  background:rgba(22,22,24,.62);backdrop-filter:blur(24px) saturate(1.2);-webkit-backdrop-filter:blur(24px) saturate(1.2);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.4);font-size:13.5px;line-height:1.45;
+  opacity:0;transform:translateX(10px) scale(.97);transform-origin:right center;transition:opacity .25s,transform .35s cubic-bezier(.32,.72,0,1)}
+.bubble.show{opacity:1;transform:none}
+.top .orbwrap{top:16px}.top .bubble{top:148px;right:16px;transform-origin:right top}
+.bottom .orbwrap{bottom:16px}.bottom .bubble{bottom:30px}
+.cap .l{display:block;color:var(--ink);font-weight:300}
+.cap .l.old{color:var(--dim);font-size:12px}
+.cap .unit{color:var(--amber);font-size:12px;letter-spacing:.06em;display:block;margin-bottom:2px}
+.cap .w{opacity:0;transition:opacity .12s}.cap .w.on{opacity:1}
+.ask h5{margin:0 0 3px;font-size:11px;letter-spacing:.16em;font-weight:500;color:var(--blue)}
+.ask .what{color:var(--ink);font-size:13px;margin-bottom:2px}
+.ask .detail{color:var(--dim);font-size:11.5px;margin-bottom:10px;word-break:break-all}
+.ask .btns{display:flex;gap:6px}
+.ask .btns button{font:inherit;font-size:12px;border-radius:99px;padding:5px 11px;cursor:pointer;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16)}
+.ask .btns .yes{background:rgba(156,200,240,.18);border-color:rgba(156,200,240,.5);color:#E4F1FF}
+.ask .btns button.hit{box-shadow:0 0 0 2px var(--blue)}
+.ask .say{margin-top:8px;color:var(--dim);font-size:11px}
+.ask .say b{color:var(--soft);font-weight:500}
+.ask .timer{height:2px;border-radius:1px;background:rgba(255,255,255,.08);margin-top:9px;overflow:hidden}
+.ask .timer i{display:block;height:100%;background:var(--blue);width:100%}
+.done{color:var(--blue)}
+.heard{position:absolute;left:40px;bottom:30px;font-family:-apple-system,sans-serif;font-size:13px;color:var(--soft);opacity:0;transition:opacity .3s}
+.heard.show{opacity:1}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:16px}
+.notes div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:12px;color:var(--dim);line-height:1.55}
+.notes b{color:var(--ink);font-weight:500;display:block;margin-bottom:4px;letter-spacing:.06em}
+</style></head><body><div class="page">
+<h1>ORB BUBBLE · MOCK</h1>
+<p>The bubble beside the mini orb. It shows what Ultron says, word by word with the voice, and unit callouts in amber. It fades about 4 s after Ultron stops. When a unit needs permission, the same bubble turns into the request: click a button or just say it.</p>
+<div class="bar">
+  <button class="ctl on" id="auto">Auto demo</button>
+  <button class="ctl" id="pos">Orb at top</button>
+  <button class="ctl on" id="caps">Show captions</button>
+</div>
+<div class="desk bottom" id="desk">
+  <div class="app"></div>
+  <div class="orbwrap"><canvas id="orb"></canvas></div>
+  <div class="bubble" id="bubble"></div>
+  <div class="heard" id="heard"></div>
+</div>
+<div class="notes">
+  <div><b>CAPTIONS</b>Ultron's line streams in time with the voice; the previous line stays above it, dimmed. Unit callouts show in amber. Nothing shows while you talk. Fades 4 s after Ultron stops. A menu switch, "Show captions", turns it off.</div>
+  <div><b>PERMISSION</b>Replaces the macOS dialog. The unit, what it wants and the detail, then Deny, Allow once and, for kinds that can be remembered, Always allow. The line along the bottom is the time left; no answer means no.</div>
+  <div><b>BY VOICE</b>While a request is up, say "yes" / "allow", "always", or "no" / "deny". Only your own words count, and only as the whole sentence, so Ultron saying "yes" or a web page can't approve anything.</div>
+  <div><b>CAPTIONS OFF</b>Requests still show: permission is never voice-only, so you can always see what you are allowing.</div>
+</div>
+</div>
+<script src="orb.js"></script>
+<script>
+const $ = id => document.getElementById(id), dpr = devicePixelRatio || 1;
+const cv = $("orb"); cv.width = cv.height = 120 * dpr;
+const orb = new Orb(cv, .3); orb.detail = 0;
+(function frame(ms) { requestAnimationFrame(frame); orb.draw(ms / 1000); })(0);
+let caps = true, auto = true, hideT = 0, lines = [];
+$("caps").onclick = () => { caps = !caps; $("caps").classList.toggle("on", caps); if (!caps && !$("bubble").querySelector(".ask")) hide(); };
+$("pos").onclick = () => { const top = $("desk").classList.toggle("top"); $("desk").classList.toggle("bottom", !top); $("pos").classList.toggle("on", top); };
+$("auto").onclick = () => { auto = !auto; $("auto").classList.toggle("on", auto); if (auto) restart(); };
+const show = () => { clearTimeout(hideT); $("bubble").classList.add("show"); };
+const hide = () => $("bubble").classList.remove("show");
+const fadeLater = () => { clearTimeout(hideT); hideT = setTimeout(hide, 4000); };
+// one spoken line: words appear over `dur` seconds, as the real captions do
+function say(text, dur, unit) {
+  if (!caps) return;
+  orb.state = "speak"; show();
+  const prev = lines.at(-1); lines = [text];
+  const words = text.split(" ");
+  $("bubble").innerHTML = `<div class="cap">${prev && !unit ? `<span class="l old">${prev}</span>` : ""}${unit ? `<span class="unit">${text}</span>` : `<span class="l">${words.map(w => `<span class="w">${w}</span>`).join(" ")}</span>`}</div>`;
+  if (unit) lines = [];
+  const ws = [...$("bubble").querySelectorAll(".w")];
+  ws.forEach((w, i) => setTimeout(() => w.classList.add("on"), i / ws.length * dur * 1000));
+  setTimeout(() => { if (orb.state === "speak") orb.state = "listen"; fadeLater(); }, dur * 1000);
+}
+let askT = 0;
+function ask(unit, what, detail, can) {
+  orb.approval = true; orb.units = [{ id: 4, status: "needs" }]; show(); clearTimeout(hideT);
+  $("bubble").innerHTML = `<div class="ask"><h5>${unit.toUpperCase()} REQUESTS PERMISSION</h5><div class="what">${what}</div><div class="detail">${detail}</div>
+    <div class="btns"><button data-a="no">Deny</button><button data-a="once" class="yes">Allow once</button>${can ? '<button data-a="always">Always allow</button>' : ""}</div>
+    <div class="say">or say <b>yes</b>, <b>always</b> or <b>no</b></div><div class="timer"><i id="tm"></i></div></div>`;
+  $("bubble").querySelectorAll(".btns button").forEach(b => b.onclick = () => answer(b.dataset.a, false));
+  requestAnimationFrame(() => { $("tm").style.transition = "width 120s linear"; $("tm").style.width = "0%"; });
+}
+function answer(a, voice) {
+  const b = $("bubble").querySelector(`[data-a="${a}"]`); if (b) b.classList.add("hit");
+  setTimeout(() => {
+    orb.approval = false; orb.units = [{ id: 4, status: a === "no" ? "failed" : "running" }];
+    $("bubble").innerHTML = `<div class="done">${a === "no" ? "Denied. Unit 4 stood down." : a === "always" ? "Allowed, and always for this site." : "Allowed once."}</div>`;
+    fadeLater();
+  }, voice ? 350 : 200);
+}
+function heard(t) { $("heard").textContent = "you: “" + t + "”"; $("heard").classList.add("show"); setTimeout(() => $("heard").classList.remove("show"), 1800); }
+const story = [
+  [0, () => { orb.units = []; orb.state = "listen"; hide(); }],
+  [1, () => heard("What's my battery at?")],
+  [2, () => say("Ninety-nine percent. Almost full.", 1.8)],
+  [7.5, () => heard("Read the BitChord release notes.")],
+  [8.5, () => { say("Sending a unit.", 1.1); orb.units = [{ id: 4, status: "running" }]; }],
+  [11, () => ask("Unit 4", "Read a web page", "WebFetch https://bitchord.app/releases", true)],
+  [14.5, () => heard("Always.")],
+  [14.7, () => answer("always", true)],
+  [19, () => { orb.units = [{ id: 4, status: "done" }]; say("Unit 4. Complete.", 1.3, true); }],
+  [20.8, () => { orb.units = []; say("Version 2.3 fixed the crash on export. Nothing else worth your time.", 3.6); }],
+  [30, () => heard("Delete the old installers in Downloads.")],
+  [31, () => { say("Sending a unit.", 1.1); orb.units = [{ id: 5, status: "running" }]; }],
+  [33.5, () => ask("Unit 5", "Delete files", "rm /Users/hari/Downloads/BitChord-2.1.dmg /Users/hari/Downloads/BitChord-2.2.dmg", false)],
+  [37, () => heard("No.")],
+  [37.2, () => answer("no", true)],
+  [41, () => { orb.units = []; say("Unit 5. Stood down.", 1.3, true); }],
+  [42.8, () => say("Left them alone.", 1.2)],
+  [50, () => {}],
+];
+let si = 0, t0 = performance.now();
+function restart() { si = 0; t0 = performance.now(); }
+setInterval(() => { if (!auto) return; const t = (performance.now() - t0) / 1000;
+  while (si < story.length && t >= story[si][0]) story[si++][1]();
+  if (si >= story.length) restart(); }, 100);
+</script>
+</body></html>

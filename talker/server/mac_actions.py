@@ -2,9 +2,11 @@
 subprocess (never shell=True, 3 s timeout), returns a 2-5 word spoken confirmation and is logged to the Strings
 log (~/.strings/log.jsonl) as tool "mac".
 Actions (action, value): volume N|up|down|mute|unmute|check, brightness N|up|down|check (N 0..100),
-appearance dark|light|toggle, media play|pause|next|previous, open <app name>, screen off."""
+appearance dark|light|toggle, media play|pause|next|previous, open <app name>, screen off, battery check,
+storage check."""
 import json
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -105,6 +107,24 @@ def _screen(_):
     return "Screen off." if ok else "Screen failed."
 
 
+def _battery(_):
+    ok, out = _sh("pmset", "-g", "batt")
+    m = re.search(r"(\d+)%;\s*([\w ]+?);", out) if ok else None
+    if not m:
+        return "No battery reading." if ok else "Battery check failed."
+    state = {"charging": "charging", "discharging": "on battery", "charged": "full", "finishing charge": "almost full",
+             "AC attached": "plugged in"}.get(m.group(2).strip(), m.group(2).strip())
+    return f"Battery {m.group(1)}%, {state}."
+
+
+def _storage(_):
+    try:
+        u = shutil.disk_usage("/")
+    except OSError:
+        return "Storage check failed."
+    return f"{u.free / 1e9:.0f} gigs free of {u.total / 1e9:.0f}."
+
+
 def valid(action, value):
     """True only for an action and value on the allowlist."""
     value = str(value)
@@ -114,11 +134,11 @@ def valid(action, value):
     if action == "open":
         return bool(APP.match(value))
     return value in {"appearance": ("dark", "light", "toggle"), "media": ("play", "pause", "next", "previous"),
-                     "screen": ("off",)}.get(action, ())
+                     "screen": ("off",), "battery": ("check",), "storage": ("check",)}.get(action, ())
 
 
 _RUN = {"volume": _volume, "brightness": _brightness, "appearance": _appearance, "media": _media,
-        "open": _open, "screen": _screen}
+        "open": _open, "screen": _screen, "battery": _battery, "storage": _storage}
 
 
 def run(action, value):
@@ -164,6 +184,11 @@ _RULES = [  # (regex, (action, value)); a group number as value means "the captu
     (r"previous(?: (?:song|track|one))?|last (?:song|track)", ("media", "previous")),
     (r"(?:turn (?:off|the (?:screen|display) off)|switch off|sleep|put to sleep) (?:the )?(?:screen|display)(?: off)?|"
      r"turn (?:the )?(?:screen|display) off|(?:screen|display) off", ("screen", "off")),
+    (r"(?:check |what(?:'s| is) )?(?:my |the )?(?:battery|battery (?:level|status|percentage|life))(?: at)?|"
+     r"how much battery(?: (?:do i have|is left|left))?|(?:am i|is it) charging", ("battery", "check")),
+    (r"(?:check )?(?:how much )?(?:free |disk |storage )+space(?: (?:do i have|i have|is left|left|free))?|"
+     r"(?:check |what(?:'s| is) )?(?:my |the )?(?:storage|disk space|free space)(?: left)?|how full is (?:my |the )?(?:disk|drive|mac)",
+     ("storage", "check")),
 ]
 _RULES = [(re.compile(_PRE + "(?:" + r + ")" + _POST, re.I), a) for r, a in _RULES]
 _OPEN = re.compile(_PRE + r"(?:open|launch|start)(?: up)? (?:the )?(?:app )?([A-Za-z0-9][A-Za-z0-9 .\-]{0,40}?)(?: app)?" + _POST, re.I)
@@ -210,7 +235,9 @@ def parse_quick(text, last=None):
 
 _WORDS = {"dark": ("appearance", "dark"), "light": ("appearance", "light"), "toggle": ("appearance", "toggle"),
           "play": ("media", "play"), "pause": ("media", "pause"), "next": ("media", "next"),
-          "previous": ("media", "previous"), "screen off": ("screen", "off")}
+          "previous": ("media", "previous"), "screen off": ("screen", "off"),
+          "battery": ("battery", "check"), "battery check": ("battery", "check"),
+          "storage": ("storage", "check"), "storage check": ("storage", "check")}
 
 
 def parse_marker(s):

@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.7-alpha
+## Where we are now: 0.7.1-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -230,6 +230,19 @@ Work:
 
 Done when: a live session with two parallel tasks looks and sounds like dispatching units, and the user says it feels right.
 
+### 0.7.1-alpha: Fewer prompts, device checks, offline — shipped 2026-10-22
+- Strings runs read-only actions without asking: find (no -exec/-delete), stat, mdls, ps, top -l 1, pmset -g, system_profiler, diskutil list/info, networksetup -get…, defaults read, and quoted patterns like find -name '*.dmg'.
+- "Always allow" for kinds that can be remembered: opening apps, files and folders, and reading a web page per site. Deleting, writing, moving, sending and settings always ask. Remembered kinds live in `~/.strings/always.json`. Bypass suite now 66/66.
+- Battery and free storage are instant Mac checks ("what's my battery?"), no unit.
+- Offline: a unit checks Claude is reachable first; if not, it fails at once ("Unit 3. No signal.") and Ultron says it can't send units until the connection is back. Talking and Mac controls work offline.
+- Unit voice: a different speaker (af_nova) through a radio filter, levelled up, with a 0.5 s pause before Ultron replies.
+- Mocks: `ui/mock-presence.html` (reworked full view), `ui/mock-bubble.html` (captions and permission requests beside the mini orb, answerable by voice). Not built yet.
+
+### 0.7.2-alpha: The orb bubble (planned)
+- Captions beside the mini orb, with a menu switch "Show captions".
+- Permission requests in the same bubble instead of the macOS dialog: Deny / Allow once / Always allow, or say "yes", "always" or "no". Only the user's own whole-sentence answer counts, only while a request is up; each request carries a secret only the page receives, so a unit can't approve itself; falls back to the macOS dialog when the app isn't reachable.
+- The reworked full view from the presence mock.
+
 ### 0.8-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
 
@@ -317,3 +330,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.6.5-alpha: orb CPU measured (hidden ~5%, corner ~28%, full ~50%), builds signed with a stable local identity so the mic permission survives rebuilds.
 
 - 2026-10-22: 0.7-alpha built: Legion visuals on the orb, LEGION card, chirps, unit voice, parallel dispatch, unit names in the Strings dialog, unit count in the menu bar.
+- 2026-10-22: 0.7.1-alpha: read-only actions run without asking, Always allow for low-risk kinds, battery and storage checks, offline handling, distinct unit voice. Orb bubble and full-view rework planned as 0.7.2.

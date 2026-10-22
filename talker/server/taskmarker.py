@@ -311,7 +311,8 @@ class TaskMarker(FrameProcessor):
         if event["status"] == "needs":
             return f"{name}. Requesting authorization."
         if event["status"] == "failed":
-            return f"{name}. {'Stood down' if 'denied' in str(event.get('result', '')).lower() else 'Lost'}."
+            res = str(event.get("result", "")).lower()
+            return f"{name}. {'No signal' if res.startswith('offline') else 'Stood down' if 'denied' in res else 'Lost'}."
         return f"{name}. Complete."
 
     async def _report(self, event, tries=5, timeout=15):

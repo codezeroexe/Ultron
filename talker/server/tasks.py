@@ -42,6 +42,19 @@ def step_label(block):
     return f"{short}: {detail}"[:60] if detail else short
 
 
+OFFLINE = "Offline: no internet connection, so Claude can't be reached and no unit went out."
+
+
+async def online(host="api.anthropic.com", timeout=2.0):
+    """True if Claude's API answers a TCP connect within `timeout` seconds."""
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection(host, 443), timeout)
+        w.close()
+        return True
+    except (OSError, asyncio.TimeoutError):
+        return False
+
+
 class TaskRunner:
     def __init__(self, on_event):
         self.on_event = on_event
@@ -56,6 +69,10 @@ class TaskRunner:
     async def _run(self, tid, brief, tier):
         model, turns, limit, agents = TIERS[tier]
         base = {"type": "task", "id": tid, "brief": brief, "tier": tier, "name": f"{tier.title()} {tid}", "model": model}
+        if not await online():  # units need Claude; talking and Mac controls work offline
+            self.running.pop(tid, None)
+            await self.on_event({**base, "status": "failed", "result": OFFLINE})
+            return
         await self.on_event({**base, "status": "running", "step": "starting"})
         env = {**os.environ, "ULTRON_OUT": "stream-json", "ULTRON_MODEL": model, "ULTRON_TURNS": str(turns),
                "ULTRON_UNIT": base["name"]}  # the Strings dialog names the unit asking

