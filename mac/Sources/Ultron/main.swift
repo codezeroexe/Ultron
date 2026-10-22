@@ -28,7 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = add("Close Ultron", #selector(NSApplication.terminate(_:)), "q")
         item.menu = menu
 
-        Hotkey.register()
+        let hk = Hotkey.register()
+        backend.note(hk == noErr ? "hotkey ⌥ Space registered" : "hotkey ⌥ Space NOT registered (status \(hk)): another app holds it")
         setUpHotkey()
 
         orb.onState = { [weak self] in self?.refreshIcon() }
@@ -43,8 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var micWasOnAtPress = false
     func setUpHotkey() {
         Hotkey.onPress = { [self] in
-            micWasOnAtPress = orb.page.mic
-            if !micWasOnAtPress { orb.setMic(true); orb.show() }
+            micWasOnAtPress = orb.page.mic && orb.visible
+            orb.show()  // always summon the orb, wherever the user is
+            if !micWasOnAtPress { orb.setMic(true) }
         }
         Hotkey.onRelease = { [self] held in
             if held >= 0.3 || micWasOnAtPress { orb.setMic(false) }

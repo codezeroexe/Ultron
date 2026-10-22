@@ -162,6 +162,8 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - Persona: never state a level from memory; when the user says something didn't happen, believe them, say so and check. Never insist.
 - Full view: dark tinted liquid glass; the close and power buttons no longer sit on the ULTRON header (the header moves right).
 - Enlarge animation: the glass grows out of the orb's corner into the full view (and back), with a soft ease and the corner radius morphing; the page fades in at the end. The page is laid out once while hidden, which is why it is smooth now.
+- ⌥ Space always brings the orb up (even if it was hidden) and turns the mic on; the app logs whether it got the shortcut, since another app (ChatGPT uses ⌥ Space by default) can hold it.
+- Glass tint lighter after the user's look, and the same in the orb and the full view (the page's own dark vignette is off in the app).
 - Not yet tried live: dark/light mode (macOS asks once for permission), media, opening apps, screen off. The look of the new animation still needs the user's eyes.
 
 ### 0.6.4-alpha: Orb heat

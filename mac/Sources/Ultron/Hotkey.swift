@@ -7,7 +7,8 @@ final class Hotkey {
     static var onRelease: ((TimeInterval) -> Void)?
     fileprivate static var pressedAt: Date?
 
-    static func register() {
+    /// Returns the Carbon status: noErr, or eventHotKeyExistsErr when another app (e.g. ChatGPT) holds ⌥ Space.
+    @discardableResult static func register() -> OSStatus {
         var specs = [
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
@@ -24,7 +25,7 @@ final class Hotkey {
             return noErr
         }, 2, &specs, nil, nil)
         var ref: EventHotKeyRef?
-        RegisterEventHotKey(UInt32(kVK_Space), UInt32(optionKey), EventHotKeyID(signature: 0x554C5452, id: 1),
-                            GetApplicationEventTarget(), 0, &ref)
+        return RegisterEventHotKey(UInt32(kVK_Space), UInt32(optionKey), EventHotKeyID(signature: 0x554C5452, id: 1),
+                                   GetApplicationEventTarget(), 0, &ref)
     }
 }

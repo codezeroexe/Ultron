@@ -77,7 +77,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.contentView = container
         glass.cornerRadius = Self.orbSize.width / 2
-        glass.tintColor = NSColor(calibratedWhite: 0.02, alpha: 0.55)  // dark tinted glass
+        glass.tintColor = NSColor(calibratedWhite: 0.08, alpha: 0.3)  // lightly dark glass, same for the orb and the full view
         web.wantsLayer = true
         web.layer?.masksToBounds = true
         for v in [glass, web, drag] as [NSView] { container.addSubview(v) }

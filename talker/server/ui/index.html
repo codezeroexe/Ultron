@@ -31,7 +31,7 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 #wake b{font-weight:400;font-size:12px;color:var(--dim);letter-spacing:0}
 /* shell mode (?shell=mac): transparent over the app's glass; orb mode = orb only, filling the window */
 html.shell,html.shell body{background:transparent}
-html.shell .bg,html.shell #wake{display:none}
+html.shell .bg,html.shell #wake,html.shell .vig{display:none}
 html.orb .hd,html.orb .tr,html.orb .talk,html.orb .card,html.orb .mic,html.orb .vig{display:none}
 html.orb #big{left:50%;top:50%;height:100vmin}
 html.shell:not(.orb) .hd{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
