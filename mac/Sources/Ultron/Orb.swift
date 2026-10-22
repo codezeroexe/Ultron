@@ -216,6 +216,10 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.level = full ? .floating : .statusBar
         panel.ignoresMouseEvents = false
         panel.hasShadow = true
+        // The shadow is traced from the window's pixels: retrace it once the new shape is drawn, or the old
+        // shape's shadow lingers under the orb.
+        panel.invalidateShadow()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.panel.invalidateShadow() }
         close.isHidden = !full
         quit.isHidden = !full
         if full { panel.makeKey() }

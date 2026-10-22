@@ -1,0 +1,134 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini orb mock</title>
+<style>
+:root{--ink:#f2efe9;--dim:#9a958c;--line:rgba(255,255,255,.12)}
+html,body{margin:0;background:#141413;color:var(--ink);font-family:"Geist Mono",ui-monospace,monospace}
+body{padding:28px 24px 40px;max-width:1100px;margin:0 auto}
+h1{font-size:14px;letter-spacing:.18em;font-weight:500;margin:0 0 6px}
+p{font-size:12.5px;color:var(--dim);line-height:1.6;margin:0 0 18px;max-width:760px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+button{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer}
+button.on{border-color:#E24B4A;color:#F09595}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.col{border:1px solid var(--line);border-radius:14px;padding:16px;background:rgba(255,255,255,.025)}
+.col h2{font-size:12px;letter-spacing:.14em;font-weight:500;margin:0 0 4px}
+.col small{display:block;color:var(--dim);font-size:11.5px;line-height:1.5;margin-bottom:14px;min-height:3em}
+.row{display:flex;align-items:center;gap:20px}
+/* the dark glass bubble the orb sits in on the Mac, at the real 120 pt size */
+.glass{width:120px;height:120px;border-radius:60px;flex:none;background:rgba(30,30,32,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(20px);position:relative;overflow:hidden}
+.glass canvas{width:120px;height:120px;display:block}
+.zoom{width:150px;height:150px;border-radius:12px;overflow:hidden;border:1px solid var(--line);flex:none;background:#0e0e0d}
+.zoom canvas{width:150px;height:150px;image-rendering:pixelated;display:block}
+.cap{font-size:11px;color:var(--dim);margin-top:8px}
+.fps{font-size:11px;color:var(--dim);margin-top:14px}
+.full{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.full canvas{width:320px;height:320px}
+</style></head><body>
+<h1>MINI ORB · MOCK</h1>
+<p>Left: today's orb shrunk to the 120 pt corner bubble. Right: the simpler mini version with the same look (red point sphere, cube core, glow) but fewer, bigger dots, one bold cube and broad ripples you can read at this size. The zoom box shows each one up close. The full view keeps the detailed orb (bottom). Pick a state:</p>
+<div class="bar" id="bar"></div>
+<div class="grid">
+  <div class="col"><h2>NOW</h2><small>1,920 points, two cubes, fine ripples, sparks. Mostly blurs into noise at 120 pt.</small>
+    <div class="row"><div><div class="glass"><canvas id="a"></canvas></div><div class="cap">actual size</div></div>
+    <div><div class="zoom"><canvas id="az"></canvas></div><div class="cap">zoomed</div></div></div>
+    <div class="fps" id="af"></div></div>
+  <div class="col"><h2>MINI</h2><small>220 points, one bold cube, three broad ripple lobes, a pulse on the rim when talking, no sparks.</small>
+    <div class="row"><div><div class="glass"><canvas id="b"></canvas></div><div class="cap">actual size</div></div>
+    <div><div class="zoom"><canvas id="bz"></canvas></div><div class="cap">zoomed</div></div></div>
+    <div class="fps" id="bf"></div></div>
+</div>
+<div class="full"><canvas id="c"></canvas><p style="margin:0">Full view: unchanged, the detailed orb. The app would switch to it when the orb grows into the full screen, and back to the mini one when it shrinks.</p></div>
+
+<script src="orb.js"></script>
+<script>
+// ---- the mini orb: same palette, same moods and states as Orb, far less detail ----
+const MINI_OUT = fib(220);
+class MiniOrb {
+  constructor(cv, scale) { this.cv = cv; this.x = cv.getContext("2d"); this.S = scale; this.state = "idle"; this.mood = "calm";
+    this.env = 0; this.envT = 0; this.energy = .1; this.task = 0; this.prog = 0; this.think = 0; this.appr = 0; this.approval = false; }
+  draw(t) {
+    const k = Math.min(4, this.lt == null ? 1 : (t - this.lt) * 60); this.lt = t;
+    const x = this.x, W = this.cv.width, cx = W / 2, cy = W / 2, R = W * this.S, m = MOOD[this.mood], isT = this.state === "task", u = W / 120;
+    const ease = (v, to, r) => v + (to - v) * Math.min(1, r * k);
+    this.energy = ease(this.energy, {speak: 1, listen: .45, think: .55, task: .6}[this.state] ?? .12, .04);
+    this.think = ease(this.think, this.state === "think" ? 1 : 0, .08);
+    this.appr = ease(this.appr, this.approval ? 1 : 0, .06);
+    this.task = ease(this.task, isT ? 1 : 0, .05);
+    this.envT -= k / 60;
+    if (this.envT <= 0) { this.envT = .07 + Math.random() * .16;
+      this.env = this.state === "speak" ? .25 + Math.random() * .75 : this.state === "listen" ? .08 + Math.random() * .2 : isT ? .15 : .03; }
+    this.envS = ease(this.envS || 0, this.env, .25);  // smoothed: big shapes look jittery if they jump
+    const e = this.envS * this.energy, K = this.think, T = this.task, A = this.appr;
+    const base = isT ? [239, 159, 39] : [226, 75, 74], col = base.map((v, i) => Math.round(v + ([190, 220, 255][i] - v) * A * .6));
+    const rgba = a => `rgba(${col[0]},${col[1]},${col[2]},${a})`;
+    x.clearRect(0, 0, W, W); x.globalCompositeOperation = "lighter";
+    // soft halo + glass rim, as in Orb.compose
+    const breathe = (1 + Math.sin(t * 1.2) * .02 + e * .09) * (1 - K * .05), r = R * breathe;
+    let g = x.createRadialGradient(cx, cy, r * .5, cx, cy, r * 1.6); g.addColorStop(0, rgba(.22 + e * .25)); g.addColorStop(1, rgba(0));
+    x.fillStyle = g; x.fillRect(0, 0, W, W);
+    g = x.createRadialGradient(cx, cy, r * .8, cx, cy, r * 1.04); g.addColorStop(0, rgba(0)); g.addColorStop(.85, rgba(.25 + e * .45)); g.addColorStop(1, rgba(0));
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r * 1.04, 0, 6.283); x.fill();
+    // point sphere: few, big dots; broad ripples
+    const sp = m.sp * (.4 + this.energy) * (1 + K * 1.4), ay = t * .3 * sp, ax = .35 + Math.sin(t * .3) * .12, scanY = Math.sin(t * 1.6) * 1.1;
+    const pts = MINI_OUT.map(q => {
+      const n = Math.sin(q[0] * 2 + t * 2.2 * m.rip) * Math.sin(q[1] * 2.5 - t * 1.8 * m.rip);
+      const rr = r * (1 + n * .2 * e * m.rip), p = rot([q[0] * rr, q[1] * rr, q[2] * rr], ay, ax);
+      return [p[0], p[1], p[2], n, Math.exp(-((q[1] - scanY) ** 2) / .02) * T];
+    }).sort((a, b) => a[2] - b[2]);
+    const dot = q => { const d = (q[2] / R + 1) / 2, hot = q[3] * e > .2, band = q[4] > .35;
+      x.globalAlpha = band ? .95 : .15 + d * .75; x.fillStyle = band ? AMB[1] : hot ? PAL[3] : d > .6 ? PAL[1] : PAL[0];
+      const s = (band ? 3 : hot ? 3 : 1.4 + d * 1.6) * u; x.beginPath(); x.arc(cx + q[0], cy + q[1], s / 2, 0, 6.283); x.fill(); };
+    pts.filter(q => q[2] < 0).forEach(dot);
+    // core: glow + one bold cube (edges light up with task progress)
+    const cs = R * .27 * (1 + e * .35 + T * .1), cr = t * (.6 + T * 1.2 + K * 2.4) * m.sp;
+    g = x.createRadialGradient(cx, cy, 0, cx, cy, cs * 2.4); g.addColorStop(0, K > .3 ? "#FFFFFF" : PAL[3] + "dd"); g.addColorStop(.4, (isT ? AMB[0] : PAL[0]) + "99"); g.addColorStop(1, "transparent");
+    x.globalAlpha = 1; x.fillStyle = g; x.beginPath(); x.arc(cx, cy, cs * 2.4, 0, 6.283); x.fill();
+    const v = V.map(q => rot([q[0] * cs, q[1] * cs, q[2] * cs], cr, cr * .7 + .6, cr * .3)), lit = isT ? Math.min(12, Math.floor(this.prog * 12)) : -1;
+    E.forEach(([i, j], n) => { const on = n < lit; x.strokeStyle = on ? AMB[1] : isT ? AMB[0] : PAL[0]; x.lineWidth = (on ? 2.4 : 1.8) * u;
+      x.globalAlpha = on ? 1 : .6 + .4 * ((v[i][2] + v[j][2]) / (4 * cs) + .5); x.beginPath(); x.moveTo(cx + v[i][0], cy + v[i][1]); x.lineTo(cx + v[j][0], cy + v[j][1]); x.stroke(); });
+    pts.filter(q => q[2] >= 0).forEach(dot);
+    // task: one amber satellite instead of three plus streams
+    if (T > .02) { const a = t * 1.1 * m.sp, q = rot([Math.cos(a) * R * 1.32, 0, Math.sin(a) * R * 1.32], 0, .9);
+      x.globalAlpha = T * (q[2] > 0 ? 1 : .4); x.fillStyle = AMB[1]; x.beginPath(); x.arc(cx + q[0], cy + q[1], 3.2 * u, 0, 6.283); x.fill(); }
+    // approval: three strings instead of seven
+    if (A > .02) { const pulse = .55 + .45 * Math.sin(t * 3); x.strokeStyle = "#CFE6FF"; x.fillStyle = "#EAF4FF"; x.lineWidth = 1.4 * u;
+      [-.55, 0, .55].forEach((fx, i) => { const sx = cx + fx * r, sy = cy - Math.sqrt(1 - fx * fx) * r;
+        x.globalAlpha = A * (.3 + .5 * pulse); x.beginPath(); x.moveTo(sx, 0); x.lineTo(sx, sy); x.stroke();
+        x.globalAlpha = A * (.7 + .3 * pulse); x.beginPath(); x.arc(sx, sy, 2.6 * u, 0, 6.283); x.fill(); }); }
+    // glass highlight
+    x.globalAlpha = 1; g = x.createRadialGradient(cx - r * .38, cy - r * .45, 0, cx - r * .38, cy - r * .45, r * .45);
+    g.addColorStop(0, "rgba(255,255,255,.2)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g;
+    x.beginPath(); x.ellipse(cx - r * .38, cy - r * .45, r * .42, r * .3, -.6, 0, 6.283); x.fill();
+    x.globalCompositeOperation = "source-over";
+  }
+}
+
+// ---- page wiring ----
+const dpr = window.devicePixelRatio || 1, $ = id => document.getElementById(id);
+const size = (cv, css) => { cv.width = cv.height = Math.round(css * dpr); return cv; };
+const big = new Orb(size($("a"), 120), .28), mini = new MiniOrb(size($("b"), 120), .3), full = new Orb(size($("c"), 320), .28);
+[big, full].forEach(o => o.resize());
+const orbs = [big, mini, full];
+const zoom = (src, dst) => { const z = dst.getContext("2d"); dst.width = dst.height = 150 * dpr;
+  return () => { z.imageSmoothingEnabled = false; z.clearRect(0, 0, dst.width, dst.width); const s = src.width * .62, o = (src.width - s) / 2; z.drawImage(src, o, o, s, s, 0, 0, dst.width, dst.width); }; };
+const zs = [zoom($("a"), $("az")), zoom($("b"), $("bz"))];
+const STATES = [["idle", "Idle"], ["listen", "Listening"], ["speak", "Speaking"], ["think", "Thinking"], ["task", "Task running"], ["approval", "Needs approval"]];
+let cur = "speak";
+STATES.forEach(([s, label]) => { const b = document.createElement("button"); b.textContent = label; b.dataset.s = s;
+  b.onclick = () => set(s); $("bar").appendChild(b); });
+function set(s) { cur = s; orbs.forEach(o => { o.approval = s === "approval"; o.state = s === "approval" ? "idle" : s; });
+  document.querySelectorAll("#bar button").forEach(b => b.classList.toggle("on", b.dataset.s === s)); }
+set(cur);
+const cost = { a: [], b: [] };
+function frame(ms) { const t = ms / 1000;
+  orbs.forEach(o => { if (o.state === "task") o.prog = (t % 8) / 8; });
+  let s = performance.now(); big.draw(t); cost.a.push(performance.now() - s);
+  s = performance.now(); mini.draw(t); cost.b.push(performance.now() - s);
+  full.draw(t); zs.forEach(f => f());
+  requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+setInterval(() => { for (const k of ["a", "b"]) { const v = cost[k], avg = v.reduce((p, c) => p + c, 0) / (v.length || 1);
+  $(k + "f").textContent = `draw time ${avg.toFixed(2)} ms per frame`; cost[k] = []; } }, 1000);
+</script>
+</body></html>
