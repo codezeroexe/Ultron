@@ -41,14 +41,17 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
 
     let panel: OrbPanel
     private let web: WKWebView
-    private let glass: NSView
+    private let glass = NSGlassEffectView()  // background only; the page sits above it, so the glass can morph freely
+    private let container = NSView()
     private let drag = ClickView()
     private let close = NSButton()
     private let quit = NSButton()
     private var full = false
+    private var morph: (from: NSRect, to: NSRect, r0: CGFloat, r1: CGFloat, t0: CFTimeInterval, dur: Double, shown: Bool)?
+    private var link: CADisplayLink?
     /// Orb corner: bottom right (default) or top right, chosen in the menu.
     var atTop = UserDefaults.standard.bool(forKey: "orbAtTop") {
-        didSet { UserDefaults.standard.set(atTop, forKey: "orbAtTop"); if !full { panel.setFrame(orbFrame(), display: true) } }
+        didSet { UserDefaults.standard.set(atTop, forKey: "orbAtTop"); if !full && morph == nil { settle(orbFrame()) } }
     }
 
     var visible: Bool { panel.isVisible }
@@ -71,14 +74,13 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
 
-        let g = NSGlassEffectView()
-        g.cornerRadius = Self.orbSize.width / 2
-        g.contentView = web
-        glass = g
-        panel.contentView = glass
-        drag.frame = glass.bounds
-        drag.autoresizingMask = [.width, .height]
-        glass.addSubview(drag)
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.contentView = container
+        glass.cornerRadius = Self.orbSize.width / 2
+        glass.tintColor = NSColor(calibratedWhite: 0.02, alpha: 0.55)  // dark tinted glass
+        web.wantsLayer = true
+        web.layer?.masksToBounds = true
+        for v in [glass, web, drag] as [NSView] { container.addSubview(v) }
 
         // Close button for full mode (top left, like a window's close button): shrinks back to the orb.
         close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")
@@ -86,9 +88,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         close.imageScaling = .scaleProportionallyUpOrDown
         close.contentTintColor = .secondaryLabelColor
         close.frame = NSRect(x: 18, y: 0, width: 22, height: 22)
-        close.autoresizingMask = [.maxXMargin, .minYMargin]
         close.isHidden = true
-        glass.addSubview(close)
+        container.addSubview(close)
         // Close Ultron (next to it): quits the app, which stops the backend too.
         quit.image = NSImage(systemSymbolName: "power.circle.fill", accessibilityDescription: "Close Ultron")
         quit.toolTip = "Close Ultron"
@@ -96,11 +97,10 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         quit.imageScaling = .scaleProportionallyUpOrDown
         quit.contentTintColor = .secondaryLabelColor
         quit.frame = NSRect(x: 48, y: 0, width: 22, height: 22)
-        quit.autoresizingMask = [.maxXMargin, .minYMargin]
         quit.isHidden = true
         quit.target = NSApp
         quit.action = #selector(NSApplication.terminate(_:))
-        glass.addSubview(quit)
+        container.addSubview(quit)
         super.init()
         close.target = self
         close.action = #selector(closeFull)
@@ -110,12 +110,17 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.onEscape = { [weak self] in self?.setMode(full: false) }
         drag.onClick = { [weak self] in self?.setMode(full: true) }
         panel.delegate = self
-        panel.setFrame(orbFrame(), display: false)
+        settle(orbFrame())
         // Switching to another app shrinks the full view back to the orb.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                           object: nil, queue: .main) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if self?.full == true, app?.processIdentifier != getpid() { self?.setMode(full: false) }
+        }
+        // Test hook: `notifyutil`-style local trigger, e.g. from a script: dev.ultron.mode with object "full"/"orb".
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("dev.ultron.mode"), object: nil,
+                                                            queue: .main) { [weak self] n in
+            self?.setMode(full: (n.object as? String) == "full")
         }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
@@ -137,34 +142,96 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     func show() { js("ultron.setVisible(true)"); panel.orderFrontRegardless() }
     func hide() { setMode(full: false); panel.orderOut(nil); js("ultron.setVisible(false)") }  // hidden orb draws nothing
 
+    /// Steady state: the panel at `frame`, every layer filling it.
+    private func settle(_ frame: NSRect) {
+        panel.setFrame(frame, display: true)
+        let b = container.bounds
+        for v in [glass, web, drag] as [NSView] { v.frame = b }
+        let r = full ? 18 : Self.orbSize.width / 2
+        glass.cornerRadius = r
+        web.layer?.cornerRadius = r
+        close.setFrameOrigin(NSPoint(x: 18, y: b.height - 40))
+        quit.setFrameOrigin(NSPoint(x: 46, y: b.height - 40))
+    }
+
+    /// Grow the orb into the full view or shrink it back. The glass morphs (frame and corner radius, one step
+    /// per display frame); the page is faded out, laid out once at its final size, and faded back in near the
+    /// end. Resizing the live page every frame is what looked choppy before.
     func setMode(full f: Bool) {
         guard f != full || !panel.isVisible else { return }
         full = f
         panel.full = f
         drag.isHidden = f
-        close.isHidden = !f
-        quit.isHidden = !f
-        // Full mode fills the screen (menu bar and Dock stay visible); the orb sits in its corner.
-        let frame = f ? screenFrame() : orbFrame()
-        // Fade, swap, fade back: resizing a live web page frame by frame looked choppy.
+        close.isHidden = true
+        quit.isHidden = true
+        let screen = screenFrame()
+        let to = f ? screen : orbFrame()
+        let from = glass.frame.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)  // where the glass is now
+        // The panel covers the screen during the morph; the glass moves inside it.
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.level = .statusBar
+        panel.setFrame(screen, display: false)
+        let local = { (r: NSRect) in r.offsetBy(dx: -screen.minX, dy: -screen.minY) }
+        glass.frame = local(from)
         NSAnimationContext.runAnimationGroup({ c in
-            c.duration = 0.12
-            panel.animator().alphaValue = 0
+            c.duration = 0.1
+            web.animator().alphaValue = 0
         }, completionHandler: { [self] in
-            panel.setFrame(frame, display: true)
-            close.setFrameOrigin(NSPoint(x: 18, y: frame.height - 40))
-            quit.setFrameOrigin(NSPoint(x: 48, y: frame.height - 40))
-            panel.level = f ? .floating : .statusBar
-            (glass as? NSGlassEffectView)?.cornerRadius = f ? 18 : Self.orbSize.width / 2
+            guard full == f else { return }  // reversed meanwhile
+            web.frame = local(to)  // one layout at the final size while hidden
+            web.layer?.cornerRadius = f ? 18 : Self.orbSize.width / 2
             js("ultron.setMode('\(f ? "full" : "orb")')")
-            panel.orderFrontRegardless()
-            if f { panel.makeKey() }
+        })
+        panel.orderFrontRegardless()
+        morph = (local(from), local(to), glass.cornerRadius, f ? 18 : Self.orbSize.width / 2,
+                 CACurrentMediaTime(), f ? 0.46 : 0.38, false)
+        if link == nil {
+            link = container.displayLink(target: self, selector: #selector(tick))
+            link?.add(to: .main, forMode: .common)
+        }
+    }
+
+    @objc private func tick() {
+        guard let m = morph else { return }
+        let t = min(1, (CACurrentMediaTime() - m.t0) / m.dur)
+        let p = CGFloat(Self.ease(t))
+        let mix = { (a: CGFloat, b: CGFloat) in a + (b - a) * p }
+        glass.frame = NSRect(x: mix(m.from.minX, m.to.minX), y: mix(m.from.minY, m.to.minY),
+                             width: mix(m.from.width, m.to.width), height: mix(m.from.height, m.to.height))
+        glass.cornerRadius = mix(m.r0, m.r1)
+        if t >= 0.72 && !m.shown {  // the glass is all but there: bring the page in
+            morph?.shown = true
             NSAnimationContext.runAnimationGroup { c in
                 c.duration = 0.22
                 c.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 1
+                web.animator().alphaValue = 1
             }
-        })
+        }
+        guard t >= 1 else { return }
+        morph = nil
+        link?.invalidate()
+        link = nil
+        settle(m.to.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY))
+        panel.level = full ? .floating : .statusBar
+        panel.ignoresMouseEvents = false
+        panel.hasShadow = true
+        close.isHidden = !full
+        quit.isHidden = !full
+        if full { panel.makeKey() }
+    }
+
+    /// cubic-bezier(0.32, 0.72, 0, 1): quick start, long soft landing.
+    private static func ease(_ t: Double) -> Double {
+        let (x1, y1, x2, y2) = (0.32, 0.72, 0.0, 1.0)
+        func bez(_ u: Double, _ a: Double, _ b: Double) -> Double { 3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * b + u * u * u }
+        var u = t
+        for _ in 0..<8 {  // Newton: find u with x(u) = t
+            let dx = 3 * (1 - u) * (1 - u) * x1 + 6 * (1 - u) * u * (x2 - x1) + 3 * u * u * (1 - x2)
+            if abs(dx) < 1e-6 { break }
+            u = min(1, max(0, u - (bez(u, x1, x2) - t) / dx))
+        }
+        return bez(u, y1, y2)
     }
 
     func setMic(_ on: Bool) {

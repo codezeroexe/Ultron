@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 LOG = Path.home() / ".strings" / "log.jsonl"
-from pathlib import Path
 BRIGHTNESS = str(Path(__file__).resolve().parents[2] / "mac" / "build" / "ultron-brightness")  # built by mac/build.sh
 STEP = 10  # volume step in percent; brightness steps by 0.1
 APP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .\-]{0,40}$")
@@ -53,7 +52,10 @@ def _volume(v):
             return "Can't read volume."
         v = max(0, min(100, cur + (STEP if v == "up" else -STEP)))
     ok, _ = _osa(f"set volume output volume {int(v)}")
-    return f"Volume {int(v)}." if ok else "Volume failed."
+    ok2, out = _osa("output volume of (get volume settings)")  # read it back
+    if not (ok and ok2 and out.isdigit()):
+        return "Volume failed."
+    return f"Volume {out}." if abs(int(out) - int(v)) <= 2 else f"Volume didn't change, still {out}."
 
 
 def _brightness(v):
@@ -69,7 +71,12 @@ def _brightness(v):
     else:
         level = int(v) / 100
     ok, _ = _sh(BRIGHTNESS, f"{level:.2f}")
-    return f"Brightness {round(level * 100)}." if ok else "Brightness failed."
+    ok2, out = _sh(BRIGHTNESS)  # read it back: only report what the display really shows
+    m = re.match(r"\s*([0-9.]+)", out) if ok and ok2 else None
+    if not m:
+        return "Brightness failed."
+    now = round(float(m.group(1)) * 100)
+    return f"Brightness {now}." if abs(now - round(level * 100)) <= 2 else f"Brightness didn't change, still {now}."
 
 
 def _appearance(v):
@@ -125,8 +132,8 @@ def run(action, value):
 
 
 # ---- parsing ----
-_PRE = r"^(?:(?:ok(?:ay)?|alright|hey|ultron|please|could you|can you|would you)\W+)*"
-_POST = r"(?:\W+(?:now|please|ultron|for me))*$"
+_PRE = r"^(?:(?:ok(?:ay)?|alright|so|and|hey|ultron|please|could you|can you|would you|will you|i want you to|just)\W+)*"
+_POST = r"(?:\W+(?:now|please|ultron|for me|a (?:little )?bit|a little|some|more|then))*$"
 _N = r"(\d{1,3})(?:\s*(?:%|percent))?"
 _UP, _DOWN = r"(?:up|higher|louder|more)", r"(?:down|lower|quieter|less)"
 _RULES = [  # (regex, (action, value)); a group number as value means "the captured text"
@@ -142,6 +149,12 @@ _RULES = [  # (regex, (action, value)); a group number as value means "the captu
     (r"(?:turn on |switch to |go to |enable |use )?light (?:mode|appearance|theme)|go light mode", ("appearance", "light")),
     (r"(?:toggle|switch|flip) (?:the )?(?:dark mode|appearance|theme|dark light mode)", ("appearance", "toggle")),
     (rf"(?:set |change |turn |put )?(?:the )?(?:screen |display )?brightness(?: level)?(?: to| at)? {_N}", ("brightness", 1)),
+    (r"(?:turn|bring|put) up (?:the )?(?:volume|sound)|(?:increase|raise|boost) (?:the )?(?:volume|sound)", ("volume", "up")),
+    (r"(?:turn|bring|put) down (?:the )?(?:volume|sound)|(?:decrease|reduce|lower) (?:the )?(?:volume|sound)", ("volume", "down")),
+    (r"(?:turn|bring|put) up (?:the )?(?:screen |display )?brightness|(?:increase|raise|boost) (?:the )?(?:screen |display )?brightness|"
+     r"(?:make )?(?:the )?(?:screen|display) brighter", ("brightness", "up")),
+    (r"(?:turn|bring|put) down (?:the )?(?:screen |display )?brightness|(?:decrease|reduce|lower|dim) (?:the )?(?:screen |display )?brightness|"
+     r"dim (?:the )?(?:screen|display)|(?:make )?(?:the )?(?:screen|display) dimmer|it'?s too bright(?: in here)?", ("brightness", "down")),
     (rf"(?:turn |make |put )?(?:the )?(?:screen |display )?brightness {_UP}|brighter|(?:turn|make|put) it brighter", ("brightness", "up")),
     (rf"(?:turn |make |put )?(?:the )?(?:screen |display )?brightness {_DOWN}|dimmer|(?:turn|make|put) it dimmer", ("brightness", "down")),
     (r"(?:what(?:'s| is) )?(?:the )?(?:current )?brightness(?: level)?|check (?:the )?brightness", ("brightness", "check")),
@@ -157,13 +170,30 @@ _OPEN = re.compile(_PRE + r"(?:open|launch|start)(?: up)? (?:the )?(?:app )?([A-
 _NOT_APP = {"a", "an", "my", "this", "that", "it", "some", "up", "the", "new", "another", "one"}
 
 
-def parse_quick(text):
+# Follow-ups that only make sense right after a volume or brightness action: "turn it to 70", "more", "lower".
+# STT often hears "turn it to" as "turn into".
+_FOLLOW_N = re.compile(_PRE + rf"(?:(?:turn|set|put|make|change|bring)(?: it| that)?(?: to| into| at)?|to|into|make it) {_N}" + _POST, re.I)
+_FOLLOW_UP = re.compile(_PRE + rf"(?:(?:turn|make|put|bring) it )?{_UP}|(?:turn|make|put|bring) it brighter|brighter|louder|increase it|raise it" + _POST, re.I)
+_FOLLOW_DOWN = re.compile(_PRE + rf"(?:(?:turn|make|put|bring) it )?{_DOWN}|(?:turn|make|put|bring) it dimmer|dimmer|quieter|reduce it|lower it|decrease it" + _POST, re.I)
+
+
+def parse_quick(text, last=None):
     """Whole-utterance Mac command -> (action, value), else None. Never matches a sentence that merely
-    contains a command word."""
-    t = re.sub(r"[.,!?;:]+", " ", (text or "").strip())
+    contains a command word. `last` is "volume" or "brightness" when the previous action (a moment ago) was
+    one of them; then follow-ups like "turn it to 70" or "lower" apply to it."""
+    t = re.sub(r"(\d)\s*%", r"\1 percent", (text or "").strip())
+    t = re.sub(r"[.,!?;:]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
     if not t:
         return None
+    if last in ("volume", "brightness"):
+        m = _FOLLOW_N.match(t)
+        if m and valid(last, m.group(1)):
+            return last, m.group(1)
+        if _FOLLOW_UP.match(t):
+            return last, "up"
+        if _FOLLOW_DOWN.match(t):
+            return last, "down"
     for rx, (action, value) in _RULES:
         m = rx.match(t)
         if m:

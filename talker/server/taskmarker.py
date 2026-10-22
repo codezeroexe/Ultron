@@ -113,10 +113,27 @@ class MarkerFilter:
         return "[" + buf, []
 
 
+FOLLOW_SECS = 60  # "turn it to 70" refers to the last volume/brightness action for this long
+
+
+def mac_note(said, cmd, result):
+    who = f'the user said "{said}" and ' if said else ""
+    return f"(Note, not from the user: {who}the Mac action [mac: {cmd[0]} {cmd[1]}] ran. Real result: {result})"
+
+
+# A reply that states a volume/brightness level. Only a [mac: ...] marker changes or reads the Mac, so a reply
+# like this without one is a made-up result; the code then runs the real action (see _mac_guard).
+MAC_CLAIM = re.compile(r"\b(volume|brightness)\b\D{0,25}?\b(\d{1,3})\b", re.I)
+
+
 class ControlWords(FrameProcessor):
     """Whole-utterance commands that never reach the talker. Sits between STT and the user context aggregator.
     'Shut down', 'go offline', 'stop'...: Ultron says one line and the page mutes the mic.
     'Show me' / 'hide': the menu-bar app grows or shrinks the orb window (no reply)."""
+
+    def __init__(self):
+        super().__init__()
+        self.last, self.last_at = None, 0.0  # last quick-action device, for follow-ups
 
     async def process_frame(self, frame, direction):
         await super().process_frame(frame, direction)
@@ -127,10 +144,18 @@ class ControlWords(FrameProcessor):
             if kind == "sleep":
                 await self.push_frame(TTSSpeakFrame("[calm] Going dark."))
             return
-        quick = mac_actions.parse_quick(frame.text) if isinstance(frame, TranscriptionFrame) else None
+        if not isinstance(frame, TranscriptionFrame):
+            return await self.push_frame(frame, direction)
+        last = self.last if time.monotonic() - self.last_at < FOLLOW_SECS else None
+        quick = mac_actions.parse_quick(frame.text, last)
         if quick:  # no model: run it now, say the confirmation
             logger.info(f"Quick action heard ({frame.text.strip()!r}): {quick}")
-            await self.push_frame(TTSSpeakFrame("[quick] " + await asyncio.to_thread(mac_actions.run, *quick)))
+            result = await asyncio.to_thread(mac_actions.run, *quick)
+            self.last, self.last_at = quick[0], time.monotonic()
+            # The talker never saw this turn. Tell it what really ran, so it doesn't invent results later.
+            await self.push_frame(LLMMessagesAppendFrame([{"role": "user", "content": mac_note(frame.text.strip(), quick, result)}],
+                                                         run_llm=False))
+            await self.push_frame(TTSSpeakFrame("[quick] " + result))
             return
         await self.push_frame(frame, direction)
 
@@ -143,6 +168,7 @@ class TaskMarker(FrameProcessor):
         self.context = None  # LLM context, set by bot.py; read for the approval guard
         self.parked = {}  # task id -> (needs event, time parked): waiting for the user's yes
         self.reply, self.tasked = "", False  # this reply's spoken text, and whether it started a task
+        self.mac_ran = False  # this reply ran a [mac: ...] marker
         self.mine = set()  # ids of tasks this session started; the server routes their events back here
         self.queue = None  # PipelineTask.queue_frames, set by bot.py
         self.bot_speaking = self.user_speaking = False
@@ -162,8 +188,9 @@ class TaskMarker(FrameProcessor):
             await self._handle(found)
             if text:
                 await self.push_frame(LLMTextFrame(text), direction)
+            await self._mac_guard(self.reply + text)
             await self._claim_guard(self.reply + text)
-            self.reply, self.tasked = "", False
+            self.reply, self.tasked, self.mac_ran = "", False, False
         elif isinstance(frame, BotStartedSpeakingFrame):
             self.bot_speaking = True
             self.spoke.set()
@@ -190,7 +217,10 @@ class TaskMarker(FrameProcessor):
                     logger.warning(f"Unknown [mac: {value}] marker ignored")
                     mac_actions._log("unknown", value, "rejected")
                     continue
-                await self.push_frame(TTSSpeakFrame("[quick] " + await asyncio.to_thread(mac_actions.run, *cmd)))
+                self.mac_ran = True
+                result = await asyncio.to_thread(mac_actions.run, *cmd)
+                await self._note(mac_note("", cmd, result))
+                await self.push_frame(TTSSpeakFrame("[quick] " + result))
             elif kind == "task" and value and self.runner:
                 self.tasked = True
                 tid = self.runner.start(value)
@@ -199,6 +229,25 @@ class TaskMarker(FrameProcessor):
                 await self.queue([LLMMessagesAppendFrame(
                     [{"role": "user", "content": f"(Note, not from the user: you started task {tid}: {value})"}],
                     run_llm=False)])
+
+    async def _note(self, text):
+        if self.queue:
+            await self.queue([LLMMessagesAppendFrame([{"role": "user", "content": text}], run_llm=False)])
+
+    async def _mac_guard(self, reply):
+        """The reply states a volume/brightness level but ran no [mac: ...] marker, so the number is made up.
+        If the user asked for that number, set it; otherwise read the real value and correct the reply."""
+        m = MAC_CLAIM.search(reply)
+        if self.mac_ran or not m or not self.context:
+            return
+        device, n = m.group(1).lower(), m.group(2)
+        said = last_user_words(self.context.get_messages())
+        cmd = (device, n) if re.search(rf"\b{n}\b", said) and mac_actions.valid(device, n) else (device, "check")
+        self.tasked = True  # handled here; the delegation guard stays out of it
+        logger.warning(f"Reply stated {device} {n} without a [mac] marker ({reply.strip()!r}); running {cmd}")
+        result = await asyncio.to_thread(mac_actions.run, *cmd)
+        await self._note(mac_note("", cmd, result) + " Your last reply stated a level without running anything.")
+        await self.push_frame(TTSSpeakFrame("[quick] " + (result if cmd[1] != "check" else "Correction. " + result)))
 
     async def _claim_guard(self, reply):
         """The reply says a unit is on it but wrote no marker: start the task from what the user asked."""
@@ -431,8 +480,30 @@ if __name__ == "__main__":  # self-check for the marker filter
         cw.push_frame = cpush
         for t in ["volume 30", "how do I open a terminal"]:
             await cw.process_frame(TranscriptionFrame(t, "u", "now"), FrameDirection.DOWNSTREAM)
-        assert calls[-1] == ("volume", "30") and isinstance(out[0], TTSSpeakFrame) and out[0].text == "[quick] volume 30."
-        assert isinstance(out[1], TranscriptionFrame) and len(out) == 2  # the question goes on to the talker
+        assert calls[-1] == ("volume", "30") and isinstance(out[0], LLMMessagesAppendFrame) and "Real result: volume 30." in out[0].messages[0]["content"]
+        assert isinstance(out[1], TTSSpeakFrame) and out[1].text == "[quick] volume 30."
+        assert isinstance(out[2], TranscriptionFrame) and len(out) == 3  # the question goes on to the talker
+        await cw.process_frame(TranscriptionFrame("Turn into 70.", "u", "now"), FrameDirection.DOWNSTREAM)
+        assert calls[-1] == ("volume", "70")  # follow-up: "it" is the volume set a moment ago
+
+        # Made-up levels: a reply stating a level with no marker runs the real action instead.
+        msgs = [{"role": "user", "content": "x"}, {"role": "user", "content": "check the brightness and turn it to 70"}]
+        class Ctx2:
+            def get_messages(self): return msgs
+        tm, spoken[:] = TaskMarker(), []
+        tm.push_frame, tm.runner, tm.context, tm.queue = push, Runner(), Ctx2(), queue
+        tasks0 = len(tm.runner.started)
+        for t, want in [("[quick] Brightness 70.", ("brightness", "70")), ("[cold] It is. Brightness 70.", None)]:
+            if want is None:
+                msgs.append({"role": "user", "content": "No it's not."})
+            await tm.process_frame(LLMTextFrame(t), FrameDirection.DOWNSTREAM)
+            await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+            assert calls[-1] == (want or ("brightness", "check")), calls[-1]
+        assert [f.text for f in spoken if isinstance(f, TTSSpeakFrame)][-1].startswith("[quick] Correction.") and len(tm.runner.started) == tasks0
+        n = len(calls)
+        await tm.process_frame(LLMTextFrame("[quick] Dimming. [mac: brightness 40]"), FrameDirection.DOWNSTREAM)
+        await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+        assert calls[n:] == [("brightness", "40")]  # marker ran once, no guard on top
 
     asyncio.run(mac_check())
     f = MarkerFilter()

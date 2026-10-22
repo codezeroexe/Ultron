@@ -34,6 +34,7 @@ html.shell,html.shell body{background:transparent}
 html.shell .bg,html.shell #wake{display:none}
 html.orb .hd,html.orb .tr,html.orb .talk,html.orb .card,html.orb .mic,html.orb .vig{display:none}
 html.orb #big{left:50%;top:50%;height:100vmin}
+html.shell:not(.orb) .hd{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
 </style><script>if(/[?&]shell=mac\b/.test(location.search))document.documentElement.className="shell orb"</script></head><body>
 <div class="bg" id="bg"></div><div class="vig"></div>
 <div class="hd">ULTRON<span id="hd">asleep</span></div>

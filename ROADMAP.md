@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.6.2-alpha
+## Where we are now: 0.6.3-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -153,7 +153,18 @@ How:
 
 Done when: "volume 30" changes the volume within about 1 s of finishing the sentence, "make it brighter" via the talker works without a unit, and a request outside the list ("delete my downloads") still goes to the Legion.
 
-### 0.6.3-alpha: Orb heat
+### 0.6.3-alpha: Honest quick actions, dark glass, smooth enlarge — shipped 2026-10-22
+From the user's second try: quick actions missed normal phrasing, and Ultron claimed "brightness 70" without doing anything, then insisted when told it was wrong.
+- Fast path understands more: "turn down the brightness", "could you reduce the brightness?", "dim the screen", "turn up the volume a bit". Follow-ups like "turn it to 70" or "lower" apply to the volume or brightness changed in the last 60 s. Live check: all three of "turn down the brightness", "turn it to 70", "what's the brightness?" ran on the fast path, and the display really went to 70%.
+- Brightness and volume are read back after every change; Ultron only says the level the Mac really shows ("Brightness didn't change, still 100." otherwise).
+- The talker sees each quick action as a note with the real result, instead of a bare line it could copy.
+- Claim guard for Mac controls: a reply that states a volume or brightness level without a `[mac: ...]` marker runs the real action (sets the level if the user asked for that number, otherwise checks it and says "Correction. ...").
+- Persona: never state a level from memory; when the user says something didn't happen, believe them, say so and check. Never insist.
+- Full view: dark tinted liquid glass; the close and power buttons no longer sit on the ULTRON header (the header moves right).
+- Enlarge animation: the glass grows out of the orb's corner into the full view (and back), with a soft ease and the corner radius morphing; the page fades in at the end. The page is laid out once while hidden, which is why it is smooth now.
+- Not yet tried live: dark/light mode (macOS asks once for permission), media, opening apps, screen off. The look of the new animation still needs the user's eyes.
+
+### 0.6.4-alpha: Orb heat
 - Cut the orb's idle drawing cost (about 42% of a core for WebKit drawing plus 11% for the page with the orb visible), which also slows replies while the app is open.
 - A fixed local signing identity so Swift rebuilds stop asking for the mic again (one keychain change, asked first).
 
@@ -282,3 +293,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-17: 0.1-alpha built (M1 voice loop).
 - 2026-10-21: 0.2-alpha done (Strings gate live tests). 0.3-alpha built (talker plus worker, presence view). Voice v8 acting layer.
 - 2026-10-22: Roadmap written. 0.3.1-alpha shipped: clean monotone voice, task announcements retry when cut off, captions follow the audio, orb redraw cap. 0.4-alpha shipped: Haiku by default, Sonnet or Opus only after the user's yes (checked in code), step and time caps per tier, tier on the task card, orb "thinking" and "awaiting approval" states, user CLAUDE.md no longer loaded by the worker, `run.sh` talker port configurable (`ULTRON_LLM_PORT`). 0.4.1-alpha: captions stream word by word in time with the voice (Pipecat's own caption arrived after each sentence played); orb back to 20/30/60 frames per second (idle/listening/speaking) with smoothed voice motion, since the lower caps looked choppy. 0.4.2-alpha: saying "shut down", "go offline", "stop" and similar as the whole sentence makes Ultron say "Going dark." and mute the mic (space wakes him); a reply that claims a unit is out but has no task marker now starts the task anyway, since the talker was faking delegations. M4 (menu-bar app) added as 0.6-alpha; wake word moved to 0.7 as an optional mode; Legion to 0.8; daily-ready stage folded into M4.
+- 2026-10-22: 0.6.3-alpha: quick actions understand normal phrasing and follow-ups, levels are read back, made-up levels are caught and corrected, persona never insists when told it's wrong; dark glass, buttons moved, smooth enlarge animation. Orb heat moved to 0.6.4.
