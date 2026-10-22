@@ -24,6 +24,7 @@ from pipecat.frames.frames import (
     TTSStartedFrame,
     TTSStoppedFrame,
 )
+from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 from pipecat.services.tts_service import TTSService
 from pipecat.utils.tracing.service_decorators import traced_tts
 
@@ -122,6 +123,7 @@ class TTSMLXIsolated(TTSService):
     async def run_tts(self, text: str) -> AsyncGenerator[Frame, None]:
         logger.debug(f"{self}: Generating TTS [{text}]")
         req_id = next(self._ids)
+        captioned = False
         try:
             await self.start_ttfb_metrics()
             await self.start_tts_usage_metrics(text)
@@ -141,6 +143,12 @@ class TTSMLXIsolated(TTSService):
                 if audio:
                     await self.stop_ttfb_metrics()
                     audio_bytes = base64.b64decode(audio)
+                    if not captioned:
+                        # Pipecat's own caption (bot-tts-text) is sent after the sentence has played. Send the text and
+                        # its length now, ahead of playback; the page reveals it word by word when the audio starts.
+                        captioned = True
+                        await self.push_frame(RTVIServerMessageFrame(data={
+                            "type": "caption", "text": text, "dur": round(len(audio_bytes) / 2 / self.sample_rate, 2)}))
                     for i in range(0, len(audio_bytes), self.chunk_size):
                         yield TTSAudioRawFrame(audio_bytes[i : i + self.chunk_size], self.sample_rate, 1)
                 if msg.get("success"):

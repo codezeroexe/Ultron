@@ -96,22 +96,28 @@ const bars = []; for (let i = 0; i < 14; i++) bars.push($("mic").appendChild(doc
 // reveal one at each audio onset (sound after >= GAP s of silence) seen on the bot-audio analyser.
 class CaptionSync {
   constructor(show, { th = .012, gap = .18, hold = .25, late = 1 } = {}) { Object.assign(this, { show, th, gap, hold, late }); this.reset(); }
-  reset() { this.q = []; this.cur = ""; this.prev = ""; this.quiet = 1e9; this.lastSound = -1e9; this.onsetAt = -1e9; this.waiting = false; this.show("", ""); }
-  next() { if (this.cur) this.prev = this.cur; this.cur = this.q.shift(); this.show(this.prev, this.cur); }
-  push(text, t) { this.q.push(text);
-    if (this.waiting && t - this.onsetAt < this.late) { this.waiting = false; this.next(); } }  // onset beat the text
+  reset() { this.q = []; this.cur = null; this.prev = ""; this.quiet = 1e9; this.lastSound = -1e9; this.onsetAt = -1e9; this.waiting = false; this.shown = -1; this.show("", ""); }
+  next(t) { if (this.cur) this.prev = this.cur.text; this.cur = this.q.shift(); this.cur.start = t; this.shown = -1; this.reveal(t); }
+  push(text, dur, t) { text = text.replace(/\[(\w+)\]\s*/g, "").trim(); if (!text) return; this.q.push({ text, dur, words: text.split(/\s+/) });
+    if (this.waiting && t - this.onsetAt < this.late) { this.waiting = false; this.next(this.onsetAt); } }  // onset beat the text
+  reveal(t) {  // words appear as he says them: paced by characters over the sentence's speech time (audio minus the gap after it)
+    const c = this.cur; if (!c) return;
+    const speech = Math.max(.4, c.dur - .55), frac = Math.min(1, (t - c.start) / speech), total = c.text.length;
+    let n = 0, chars = 0; for (const w of c.words) { if (chars / total > frac) break; chars += w.length + 1; n++; }
+    if (n !== this.shown) { this.shown = n; this.show(this.prev, c.words.slice(0, n).join(" ")); } }
   tick(level, t) {   // call every frame; returns true while the bot is audibly speaking
     const on = level > this.th;
     if (on) {
       if (this.quiet >= this.gap) { // onset
-        if (this.q.length) this.next();
+        if (this.q.length) this.next(t);
         else { this.waiting = true; this.onsetAt = t; }
       }
       this.quiet = 0; this.lastSound = t;
     } else if (this.lastSound > -1e8) this.quiet = t - this.lastSound;
     else this.quiet = 1e9;
     if (!on && this.quiet > this.late) this.waiting = false;
-    if (!on && this.quiet > 2 && this.quiet < 1e8 && this.q.length) { this.q.splice(0, this.q.length - 1); this.next(); } // missed onsets: show the last unread sentence
+    if (!on && this.quiet > 2 && this.quiet < 1e8 && this.q.length) { this.q.splice(0, this.q.length - 1); this.next(t); } // missed onsets: show the last unread sentence
+    this.reveal(t);
     return on || t - this.lastSound < this.hold;
   }
   interrupt() { this.reset(); }
@@ -128,11 +134,12 @@ function onMessage(m) {
     case "user-stopped-speaking": setState("think"); break;  // until his voice starts (meter) or 8 s pass
     case "user-transcription": if (d.final) { $("you").textContent = d.text; } break;
     case "bot-llm-started": if (clk() - caps.lastSound > 1.5) caps.reset(); break;  // new reply, nothing playing
-    case "bot-tts-text": caps.push(d.text, clk()); break;
+    // bot-tts-text is ignored: Pipecat sends it after the sentence has played. Captions come from "caption" server messages.
     // bot-started/stopped-speaking ignored: orb state follows the analyser (see meter)
     case "server-message":
       if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
       else if (d.type === "task") onTask(d);
+      else if (d.type === "caption") caps.push(d.text, d.dur, clk());
       break;
   }
 }
@@ -168,14 +175,14 @@ async function wake() {
     const bl = botAn ? level(botAn, botBuf) : 0, talking = caps.tick(bl, clk());
     if (talking !== (state === "speak") && dc && dc.readyState === "open") setState(talking ? "speak" : "listen");
     orb.ext = bl * 4;
-    setTimeout(meter, 33);  // ~30 Hz is enough for caption onsets and mic bars; rAF ran it at 60
+    requestAnimationFrame(meter);
   })();
 }
 $("wake").onclick = () => wake().catch(err => { $("hd").textContent = "couldn't connect: " + err.message; });
 addEventListener("keydown", e => { if (e.code === "Space" && micTrack) { e.preventDefault(); muted = !muted; micTrack.enabled = !muted; setHd(); } });
 // The orb sits on screen all day, so it redraws only as often as its state needs. rAF already pauses when hidden.
 // ponytail: frame cap on a 2D canvas; move the drawing to WebGL if the Mac still runs warm.
-const FPS = { speak: 30, think: 20, task: 20, listen: 15, idle: 8 };
+const FPS = { speak: 60, think: 30, task: 30, listen: 30, idle: 20 };
 let lastDraw = -1e9;
 (function draw(t) {
   if (t - lastDraw >= 1000 / (FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }
