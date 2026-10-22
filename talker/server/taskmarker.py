@@ -2,6 +2,8 @@
 never spoken), starts the task, and feeds the result back when the conversation has a gap.
 Also sends mood and task events to the browser over RTVI."""
 import asyncio
+import re
+import time
 
 from loguru import logger
 
@@ -14,6 +16,23 @@ from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 from tasks import report_message
 
 MOODS = {"calm", "slow", "cold", "amused", "quick"}
+PARK_SECS = 120  # an unanswered request for a bigger tier expires after this
+YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|go ahead|do it|approved?|authori[sz]ed?|send (it|them|a squad|the legion)|proceed)\b", re.I)
+NO = re.compile(r"\b(no|nope|don'?t|do not|not|stop|cancel|wait|never)\b", re.I)
+
+
+def user_said_yes(text):
+    """The approval guard: a clear yes with no no. The talker's [approve] marker only counts when this holds."""
+    return bool(text and YES.search(text) and not NO.search(text))
+
+
+def last_user_words(messages):
+    """The user's own last utterance, skipping notes and reports this code injected."""
+    for m in reversed(messages):
+        c = m.get("content")
+        if m.get("role") == "user" and isinstance(c, str) and not c.startswith(("(Note", "TASK REPORT")):
+            return c
+    return ""
 
 
 class MarkerFilter:
@@ -35,6 +54,8 @@ class MarkerFilter:
                 content, self.buf = self.buf.strip(), None
                 if content.lower().startswith("task:"):
                     found.append(("task", content[5:].strip()))
+                elif content.lower().startswith("approve:"):
+                    found.append(("approve", content[8:].strip()))
                 else:
                     out += f"[{content}]"  # mood tags go on to TTS, which uses and strips them
                     if content.lower() in MOODS:
@@ -60,6 +81,8 @@ class TaskMarker(FrameProcessor):
         super().__init__()
         self.filter = MarkerFilter()
         self.runner = None  # TaskRunner, set by bot.py
+        self.context = None  # LLM context, set by bot.py; read for the approval guard
+        self.parked = {}  # task id -> (needs event, time parked): waiting for the user's yes
         self.queue = None  # PipelineTask.queue_frames, set by bot.py
         self.bot_speaking = self.user_speaking = False
         self.spoke, self.cut = asyncio.Event(), asyncio.Event()  # since the last report run: bot spoke / run interrupted
@@ -94,6 +117,8 @@ class TaskMarker(FrameProcessor):
         for kind, value in found:
             if kind == "mood":
                 await self._ui({"type": "mood", "mood": value})
+            elif kind == "approve":
+                await self._approve(value)
             elif kind == "task" and value and self.runner:
                 tid = self.runner.start(value)
                 # The marker never reaches the saved reply, so note it for the talker's memory.
@@ -101,13 +126,31 @@ class TaskMarker(FrameProcessor):
                     [{"role": "user", "content": f"(Note, not from the user: you started task {tid}: {value})"}],
                     run_llm=False)])
 
+    async def _approve(self, value):
+        """Run a parked task on the bigger tier, but only if the user themself just said yes."""
+        tid = int(value) if value.isdigit() else None
+        ev, at = self.parked.get(tid, (None, 0))
+        if not ev or time.monotonic() - at > PARK_SECS:
+            logger.info(f"Approve {value!r} ignored: nothing parked")
+            return
+        said = last_user_words(self.context.get_messages()) if self.context else ""
+        if not user_said_yes(said):
+            logger.warning(f"Approve {tid} ignored: the user's last words were not a clear yes ({said!r})")
+            return
+        del self.parked[tid]
+        new = self.runner.start(ev["brief"], ev["need"])
+        logger.info(f"Task {tid} approved for {ev['need']} as task {new}")
+        await self._ui({**ev, "status": "approved"})
+
     async def _ui(self, data):
         if self.queue:
             await self.queue([RTVIServerMessageFrame(data=data)])
 
     async def on_task_event(self, event):
         await self._ui(event)
-        if event["status"] in ("done", "failed"):
+        if event["status"] == "needs":
+            self.parked[event["id"]] = (event, time.monotonic())
+        if event["status"] in ("done", "failed", "needs"):
             asyncio.create_task(self._report(event))
 
     async def _quiet(self, settle=0.8, limit=30):
@@ -173,4 +216,39 @@ if __name__ == "__main__":  # self-check for the marker filter
         assert sent[0].messages and not sent[1].messages and sent[1].run_llm  # retry doesn't duplicate the report
 
     asyncio.run(report_check())
+
+    # Approval guard: [approve: N] only runs a parked task when the user's own last words are a clear yes.
+    for said, ok in [("yes", True), ("Yeah, go ahead.", True), ("authorize it", True), ("no", False),
+                     ("don't do that", False), ("yes, actually no wait", False), ("what's the weather", False), ("", False)]:
+        assert user_said_yes(said) == ok, said
+    msgs = [{"role": "user", "content": "yes"}, {"role": "user", "content": "TASK REPORT (task 1, needs approval): x"}]
+    assert last_user_words(msgs) == "yes"
+
+    async def approve_check():
+        class Ctx:
+            msgs = []
+            def get_messages(self): return self.msgs
+        class Runner:
+            started = []
+            def start(self, brief, tier="unit"): self.started.append((brief, tier)); return 9
+        async def queue(frames): pass
+        tm, ctx, runner = TaskMarker(), Ctx(), Runner()
+        tm.context, tm.runner, tm.queue = ctx, runner, queue
+        ev = {"type": "task", "id": 3, "brief": "refactor", "status": "needs", "need": "squad", "reason": "big",
+              "tier": "unit", "name": "Unit 3", "model": "haiku"}
+        tm.parked[3] = (ev, time.monotonic())
+        ctx.msgs = [{"role": "user", "content": "no, leave it"}]
+        await tm._handle([("approve", "3")])  # the talker approves on its own: ignored
+        assert runner.started == [] and 3 in tm.parked
+        ctx.msgs = [{"role": "user", "content": "Yes, send a squad."}]
+        await tm._handle([("approve", "4")])  # wrong id: ignored
+        assert runner.started == []
+        await tm._handle([("approve", "3")])
+        assert runner.started == [("refactor", "squad")] and 3 not in tm.parked
+        await tm._handle([("approve", "3")])  # one yes runs it once
+        assert len(runner.started) == 1
+
+    asyncio.run(approve_check())
+    f = MarkerFilter()
+    assert f.feed("[calm] Done. [approve: 3]") == ("[calm] Done. ", [("mood", "calm"), ("approve", "3")])
     print("check ok")

@@ -3,14 +3,34 @@
 The talker keeps talking while tasks run. Progress and results go to `on_event(dict)`:
     {"type": "task", "id": 1, "status": "running", "brief": "...", "step": "Bash: ls ~/Downloads"}
     {"type": "task", "id": 1, "status": "done" | "failed", "brief": "...", "result": "..."}
+    {"type": "task", "id": 1, "status": "needs", "brief": "...", "need": "squad", "reason": "..."}
+Every event also carries "tier", "name" (Unit 1, Squad 2, Legion 3) and "model".
+
+Tiers keep usage low: every task starts as a Haiku unit. A unit that judges a task too heavy answers
+"NEEDS: squad|legion - reason" instead of doing it, and the bigger tier only runs after the user says yes.
 """
 import asyncio
 import json
 import os
+import re
 from pathlib import Path
 
+from loguru import logger
+
 ASK = Path(__file__).resolve().parents[2] / "worker" / "ask.sh"
-TIMEOUT = 600  # ponytail: one fixed limit; per-task limits if long jobs (big downloads) ever need them
+# tier -> model, max agent turns, time limit (s), subagents allowed
+TIERS = {
+    "unit": ("haiku", 15, 180, False),
+    "squad": ("sonnet", 40, 600, True),
+    "legion": ("opus", 80, 1200, True),
+}
+NEEDS = re.compile(r"^\W*NEEDS:\s*(squad|legion)\b\W*(.*)", re.I | re.S)
+
+
+def parse_needs(result):
+    """'NEEDS: squad - reason' -> ('squad', 'reason'), else None."""
+    m = NEEDS.match(result or "")
+    return (m.group(1).lower(), m.group(2).strip() or "it needs more compute") if m else None
 
 
 def step_label(block):
@@ -28,42 +48,54 @@ class TaskRunner:
         self.next_id = 1
         self.running = {}  # id -> asyncio.Task
 
-    def start(self, brief):
+    def start(self, brief, tier="unit"):
         tid, self.next_id = self.next_id, self.next_id + 1
-        self.running[tid] = asyncio.create_task(self._run(tid, brief))
+        self.running[tid] = asyncio.create_task(self._run(tid, brief, tier))
         return tid
 
-    async def _run(self, tid, brief):
-        base = {"type": "task", "id": tid, "brief": brief}
+    async def _run(self, tid, brief, tier):
+        model, turns, limit, agents = TIERS[tier]
+        base = {"type": "task", "id": tid, "brief": brief, "tier": tier, "name": f"{tier.title()} {tid}", "model": model}
         await self.on_event({**base, "status": "running", "step": "starting"})
+        env = {**os.environ, "ULTRON_OUT": "stream-json", "ULTRON_MODEL": model, "ULTRON_TURNS": str(turns)}
+        if not agents:
+            env["ULTRON_NO_AGENTS"] = "1"
         proc = await asyncio.create_subprocess_exec(
-            str(ASK), brief, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            env={**os.environ, "ULTRON_OUT": "stream-json"})
-        result, ok = "The worker stopped without a report.", False
+            str(ASK), brief, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env)
+        result, ok, used = "The worker stopped without a report.", False, model
         try:
-            async with asyncio.timeout(TIMEOUT):
+            async with asyncio.timeout(limit):
                 async for line in proc.stdout:
                     try:
                         msg = json.loads(line)
                     except ValueError:
                         continue
-                    if msg.get("type") == "assistant":
+                    if msg.get("type") == "system" and msg.get("model"):
+                        used = msg["model"]
+                    elif msg.get("type") == "assistant":
                         for block in msg.get("message", {}).get("content", []):
                             if block.get("type") == "tool_use":
                                 await self.on_event({**base, "status": "running", "step": step_label(block)})
                     elif msg.get("type") == "result":
                         result = (msg.get("result") or "").strip() or result
                         ok = not msg.get("is_error")
+                        if msg.get("subtype") == "error_max_turns":
+                            result, ok = f"It hit its step limit ({turns} steps) before finishing.", False
                 await proc.wait()
         except TimeoutError:
             proc.kill()
-            result, ok = f"The task took longer than {TIMEOUT // 60} minutes and was stopped.", False
+            result, ok = f"The task took longer than {limit // 60} minutes and was stopped.", False
         except asyncio.CancelledError:
             proc.kill()
             raise
         finally:
             self.running.pop(tid, None)
-        await self.on_event({**base, "status": "done" if ok else "failed", "result": result})
+        logger.info(f"Task {tid} {tier} ran on {used}: {'ok' if ok else 'failed'}")
+        need = parse_needs(result) if ok else None
+        if need and TIERS[need[0]][0] != model:
+            await self.on_event({**base, "model": used, "status": "needs", "need": need[0], "reason": need[1]})
+        else:
+            await self.on_event({**base, "model": used, "status": "done" if ok else "failed", "result": result})
 
     def cancel_all(self):
         for t in self.running.values():
@@ -72,12 +104,32 @@ class TaskRunner:
 
 def report_message(event):
     """The message the talker gets when a task ends."""
+    if event["status"] == "needs":
+        size = "a squad (more compute)" if event["need"] == "squad" else "the full Legion (heavy compute)"
+        return (f"TASK REPORT (task {event['id']}, needs approval): {event['name']} did not start the job. "
+                f"It says this needs {size}: {event['reason']}\n\n"
+                "(Instruction, not from the user: tell the user in one or two short sentences, in character, and ask whether "
+                f"to authorize it. If and only if the user then clearly says yes, add [approve: {event['id']}] at the end of "
+                "your reply. Never add it on your own. No task marker.)")
     return (f"TASK REPORT (task {event['id']}, {event['status']}): {event['result']}\n\n"
             "(Instruction, not from the user: tell the user this result now in one or two short sentences, in character, "
             "keeping the key facts: names, numbers, what was denied. Don't add facts that aren't in the report. No task marker.)")
 
 
-if __name__ == "__main__":  # self-check: runs one real, safe task through the worker and the Strings gate
+if __name__ == "__main__":  # self-check: offline parsing, then one real, safe task through the worker and the Strings gate
+    import sys
+    assert parse_needs("NEEDS: squad - comparing 30 emails") == ("squad", "comparing 30 emails")
+    assert parse_needs("needs: Legion — big refactor") == ("legion", "big refactor")
+    assert parse_needs("NEEDS: squad") == ("squad", "it needs more compute")
+    assert parse_needs("The biggest file is x. It needs: nothing.") is None
+    assert parse_needs("") is None
+    assert all(TIERS[t][0] for t in ("unit", "squad", "legion")) and TIERS["unit"] == ("haiku", 15, 180, False)
+    msg = report_message({"id": 2, "status": "needs", "name": "Unit 2", "need": "squad", "reason": "big"})
+    assert "[approve: 2]" in msg and "squad" in msg
+    if "--offline" in sys.argv:
+        print("check ok (offline)")
+        sys.exit()
+
     async def main():
         events = []
 
@@ -92,6 +144,7 @@ if __name__ == "__main__":  # self-check: runs one real, safe task through the w
         assert events[-1]["status"] == "done", events[-1]
         assert any(e.get("step", "").startswith("Bash") for e in events), "expected a Bash step"
         assert "2026" in events[-1]["result"], events[-1]["result"]
+        assert "haiku" in events[-1]["model"], events[-1]["model"]  # cheapest tier unless the user approves more
         print("check ok")
 
     asyncio.run(main())

@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.3.1-alpha
+## Where we are now: 0.4-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -32,7 +32,6 @@ Rules:
 
 Known problems right now:
 - Reply time averages **4.2 s** (min 2.5 s, max 8.5 s) in the last live log. It was 1.38 s before voice v7/v8 and M3. Target is under 1 s.
-- `worker/ask.sh` passes no `--model`, so every task runs on the account default (likely Opus). Checking the weather spends Opus usage.
 - Tasks are cancelled when the browser disconnects, and the result is lost (fixed in 0.6, M4).
 - The worker sometimes picks up the global CLAUDE.md writing style (caveman). `--setting-sources project` does not stop it.
 - Starting Ultron means running `talker/run.sh` from a terminal (fixed in 0.6, M4).
@@ -43,8 +42,10 @@ Known problems right now:
 
 ## Next stage: the road to 1.0
 
-### 0.4-alpha: Legion tiers (cost guard)
+### 0.4-alpha: Legion tiers (cost guard) — shipped 2026-10-22
 Goal: small jobs run on cheap models, big models only with the user's yes.
+
+Status: built and checked. Live: a date task and a Downloads task ran on Haiku with no question; a "rewrite it in Rust" task escalated (`NEEDS: legion`) with zero tool calls. Offline: the yes-guard ignores an approve without the user's yes. Not yet tried live by voice: saying yes to an escalation. The optional talker hint (step 5 below) was not built.
 
 | Tier | Model | Used for | Needs approval |
 |---|---|---|---|
@@ -52,17 +53,39 @@ Goal: small jobs run on cheap models, big models only with the user's yes.
 | Squad | Sonnet | Multi-step work: comparing, summarising many items, light coding | Yes |
 | Full Legion | Opus | Hard reasoning, large code changes, long research | Yes |
 
-Work:
-- `tasks.py` and `ask.sh` always pass `--model` explicitly. Haiku unless the user approved a higher tier for this one task.
-- Talker hint: the task marker carries a tier, for example `[task:squad: ...]`. The persona gets a short guide for picking it. Squad or Legion makes Ultron ask first, in character: "That needs a squad. More compute. Authorize?" / "This needs the full Legion... heavy compute. Your call."
-- Self-escalation: `worker.md` tells a Haiku unit to stop early and return `NEEDS: squad` or `NEEDS: legion` with a reason when the task is beyond it, instead of grinding. Ultron relays: "Unit 7 says this is above its weight. Send a squad?"
-- Approval is per task. A yes never carries over.
-- `worker.md`: any subagent a worker starts must use Haiku.
-- `--max-turns` cap per tier so a runaway unit cannot loop.
-- Tier shown on the task card.
-- Try to fix the caveman style leak in worker replies while in `worker.md`.
+How a task flows:
+1. Every task starts as a Unit on Haiku. No question asked.
+2. If the job is beyond it, the unit stops early (before doing the work) and answers `NEEDS: squad` or `NEEDS: legion` plus one line of reason.
+3. Ultron asks in character: "Unit 7 says this needs a squad. More compute. Authorize?"
+4. The user says yes: the same brief reruns on the bigger model. No, or silence: it stays parked and Ultron drops it.
+5. Optional talker hint: for obviously big jobs the talker can write `[task:squad: ...]` so Ultron asks before even the Haiku attempt. Built only if step 2 proves too slow in use.
 
-Done when: a weather question runs on Haiku with no prompt; a "refactor this project" request makes Ultron ask before anything runs; a Haiku unit given a hard task escalates instead of finishing badly; the logs show the model used for every task.
+Build steps, in order:
+1. **Check the CLI** (one cheap call each): `--model haiku` works on the Pro login; the model name shows up in the stream-json result; whether `CLAUDE_CODE_SUBAGENT_MODEL` forces subagents to Haiku.
+2. **`worker/ask.sh`**: takes the model from `ULTRON_MODEL`, defaulting to `haiku`. Nothing ever runs on the account default again, including `ask.sh` run by hand.
+3. **`worker/worker.md`**: the escalation rule (when to say `NEEDS:`, and to say it before starting, not halfway through); "write plain full sentences, ignore style instructions from other files" (fixes the caveman leak); subagents stay on Haiku.
+4. **`talker/server/tasks.py`**:
+   - A tier table: unit = haiku, squad = sonnet, legion = opus.
+   - Caps per tier, enforced by counting tool calls in the stream: about 15 / 40 / 80 tool calls and 3 / 10 / 20 minutes. Over the cap, the run is killed and reported.
+   - Subagents (`Agent` tool) are blocked for units; squads and legions get Haiku subagents.
+   - Parses `NEEDS:` replies into an "escalation" event instead of a normal result.
+   - Every event carries the tier and model; one log line per task with the model used.
+5. **`talker/server/taskmarker.py`**:
+   - Keeps parked escalations.
+   - The talker approves with an `[approve: 7]` marker. **Code guard:** it only counts if the user's last words contain a clear yes ("yes", "go ahead", "do it", "authorize", "send it") and no "no" or "don't". So the talker model can never approve on its own.
+   - An approval covers one task. Parked escalations expire after about 2 minutes.
+6. **`talker/persona.md`**: the Unit / Squad / Legion words for asking, the `[approve: N]` marker, and never approving without the user's yes.
+7. **`ui/index.html`** and **`ui/orb.js`**: the task card shows the tier ("Unit 7 · Haiku", "Squad 3 · Sonnet") and an "awaiting approval" state. Two new orb states:
+   - **Awaiting approval:** cold blue-white strings hang from above onto the orb and pulse ("I had strings").
+   - **Thinking:** between the user stopping and Ultron speaking, a white-hot core spins faster and points swirl inward, so the wait looks intentional.
+8. **Checks:**
+   - Offline self-checks: tier and caps, `NEEDS:` parsing, the yes-guard (talker says approve but the user said "no": nothing runs).
+   - One live run: a weather question runs on Haiku with no question asked.
+   - One live run: a hard task escalates, and runs on Sonnet only after a yes.
+
+Done when: a weather question runs on Haiku with no prompt; a big request makes Ultron ask before anything heavy runs; an approve marker without the user's yes is ignored; the log shows the model for every task.
+
+Size: about one build session. Files: `ask.sh`, `worker.md`, `tasks.py`, `taskmarker.py`, `persona.md`, `ui/index.html`.
 
 ### 0.5-alpha: Speed
 Goal: reply time back under 1 s.
@@ -125,6 +148,21 @@ Work:
 - Parallel dispatch: "check my Downloads and find the weather" sends two units at once, two satellites.
 - Wake and sleep moments: the orb assembles with a chirp on waking (hotkey or "Hey Ultron"); "Going dark." and a dim on sleep.
 - Menu-bar ring shows the number of running units.
+- Orb states. Every state has its own colour plus its own motion, so it reads without colour too. States overlap instead of replacing each other:
+
+  | State | Colour | Motion and shape |
+  |---|---|---|
+  | Asleep (wake-word mode) | Dark ember red | Shrinks to about 70%, very slow breathing, almost no glow |
+  | Idle | Dim red | Shrinks to about 85%, gentle breathing, glow fades |
+  | Listening | Brighter red | Back to full size, ripples follow the voice |
+  | Thinking (from 0.4) | White-hot core | Core spins faster, points swirl inward |
+  | Speaking | Bright red | Ripples and sparks |
+  | Task running | Amber patches on the red globe, like continents | One patch per running unit, turning with the globe |
+  | Awaiting approval (from 0.4) | Blue-white | Strings from above; that unit's patch turns blue |
+  | Task done | Patch flashes | Patch shrinks into the core |
+  | Denied or failed | Patch goes grey | Patch breaks off and fades, short glitch |
+  | Muted | Desaturated | No ripples, faint ring |
+  | Disconnected | Grey | Frozen |
 
 Done when: a live session with two parallel tasks looks and sounds like dispatching units, and the user says it feels right.
 
@@ -207,4 +245,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 ## Changelog
 - 2026-10-17: 0.1-alpha built (M1 voice loop).
 - 2026-10-21: 0.2-alpha done (Strings gate live tests). 0.3-alpha built (talker plus worker, presence view). Voice v8 acting layer.
-- 2026-10-22: Roadmap written. 0.3.1-alpha shipped: clean monotone voice, task announcements retry when cut off, captions follow the audio, orb redraw cap. M4 (menu-bar app) added as 0.6-alpha; wake word moved to 0.7 as an optional mode; Legion to 0.8; daily-ready stage folded into M4.
+- 2026-10-22: Roadmap written. 0.3.1-alpha shipped: clean monotone voice, task announcements retry when cut off, captions follow the audio, orb redraw cap. 0.4-alpha shipped: Haiku by default, Sonnet or Opus only after the user's yes (checked in code), step and time caps per tier, tier on the task card, orb "thinking" and "awaiting approval" states, user CLAUDE.md no longer loaded by the worker, `run.sh` talker port configurable (`ULTRON_LLM_PORT`). M4 (menu-bar app) added as 0.6-alpha; wake word moved to 0.7 as an optional mode; Legion to 0.8; daily-ready stage folded into M4.

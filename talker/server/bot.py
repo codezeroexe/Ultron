@@ -119,6 +119,7 @@ async def run_bot(webrtc_connection):
     marker = TaskMarker()
     task_runner = TaskRunner(marker.on_task_event)
     marker.runner = task_runner
+    marker.context = context  # read-only: the approval guard checks the user's own last words
 
     pipeline = Pipeline(
         [

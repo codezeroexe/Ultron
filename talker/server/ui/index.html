@@ -44,8 +44,11 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 const $ = id => document.getElementById(id);
 const orb = new Orb($("big"), .28); orb.ext = 0;
 let mood = "calm", state = "idle", muted = false, micTrack = null, dc = null;
-const setHd = () => $("hd").textContent = `${mood} · ${muted ? "muted" : state === "speak" ? "speaking" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
-const setState = s => { state = s; orb.state = Object.values(tasks).some(t => t.status === "running") && s !== "speak" ? "task" : s; setHd(); };
+const setHd = () => $("hd").textContent = `${mood} · ${muted ? "muted" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
+let thinkTimer = 0;
+const awaiting = () => Object.values(tasks).some(t => t.status === "needs" && Date.now() - t.at < 120e3);  // parked server-side for 120 s
+const setState = s => { state = s; clearTimeout(thinkTimer); if (s === "think") thinkTimer = setTimeout(() => state === "think" && setState("listen"), 8000);
+  orb.state = s === "speak" || s === "think" ? s : Object.values(tasks).some(t => t.status === "running") ? "task" : s; orb.approval = awaiting(); setHd(); };
 const fmt = s => s.replace(/\[(\w+)\]\s*/g, "").replace(/\*([^*]+)\*/g, "<i>$1</i>");
 const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 setInterval(() => $("clock").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + now(), 1000);
@@ -55,16 +58,19 @@ const tasks = {};
 function drawTasks() {
   const ids = Object.keys(tasks).sort((a, b) => b - a).slice(0, 4);
   $("tasks").innerHTML = ids.length ? ids.map(id => { const t = tasks[id];
-    const col = t.status === "running" ? "var(--amber)" : t.status === "done" ? "var(--green)" : "#F09595";
+    const col = t.status === "running" ? "var(--amber)" : t.status === "done" ? "var(--green)" : t.status === "needs" || t.status === "approved" ? "#9CC8F0" : "#F09595";
+    const label = t.status === "running" ? "running" : t.status === "needs" ? (Date.now() - t.at < 120e3 ? "awaiting approval" : "not authorized") : t.status + " " + t.time;
     const steps = t.status === "running" ? t.steps.slice(-3).map((s, i, a) => `<div class="s ${i === a.length - 1 ? "now" : ""}">· ${esc(s)}</div>`).join("") : "";
     const res = t.result ? `<div class="r">${esc(t.result.slice(0, 140))}${t.result.length > 140 ? "…" : ""}</div>` : "";
-    return `<div class="task"><div class="t"><span>${esc(t.brief)}</span><span style="color:${col}">${t.status === "running" ? "running" : t.status + " " + t.time}</span></div>${steps}${res}</div>`; }).join("")
+    const who = t.name ? `<div class="s">${esc(t.name)} · ${esc(String(t.model || "").replace(/^claude-/, ""))}</div>` : "";
+    return `<div class="task"><div class="t"><span>${esc(t.brief)}</span><span style="color:${col}">${label}</span></div>${who}${steps}${res}</div>`; }).join("")
     : `<div class="empty">Nothing running.</div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function onTask(e) {
   const t = tasks[e.id] ||= { brief: e.brief, steps: [], status: "running" };
-  t.status = e.status;
+  t.status = e.status; t.name = e.name; t.model = e.model;
+  if (e.status === "needs") { t.at = Date.now(); t.result = `Needs ${e.need === "squad" ? "a squad" : "the full Legion"}: ${e.reason}`; t.time = now(); setTimeout(drawTasks, 121e3); }
   if (e.step && e.step !== "starting") t.steps.push(e.step);
   if (e.result) { t.result = e.result; t.time = now(); }
   drawTasks(); setState(state === "task" ? "listen" : state);
@@ -119,6 +125,7 @@ function onMessage(m) {
   const d = m.data || {};
   switch (m.type) {
     case "user-started-speaking": caps.interrupt(); setState("listen"); break;
+    case "user-stopped-speaking": setState("think"); break;  // until his voice starts (meter) or 8 s pass
     case "user-transcription": if (d.final) { $("you").textContent = d.text; } break;
     case "bot-llm-started": if (clk() - caps.lastSound > 1.5) caps.reset(); break;  // new reply, nothing playing
     case "bot-tts-text": caps.push(d.text, clk()); break;
@@ -168,7 +175,7 @@ $("wake").onclick = () => wake().catch(err => { $("hd").textContent = "couldn't 
 addEventListener("keydown", e => { if (e.code === "Space" && micTrack) { e.preventDefault(); muted = !muted; micTrack.enabled = !muted; setHd(); } });
 // The orb sits on screen all day, so it redraws only as often as its state needs. rAF already pauses when hidden.
 // ponytail: frame cap on a 2D canvas; move the drawing to WebGL if the Mac still runs warm.
-const FPS = { speak: 30, task: 20, listen: 15, idle: 8 };
+const FPS = { speak: 30, think: 20, task: 20, listen: 15, idle: 8 };
 let lastDraw = -1e9;
 (function draw(t) {
   if (t - lastDraw >= 1000 / (FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }
