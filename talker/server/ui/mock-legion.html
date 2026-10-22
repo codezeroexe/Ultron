@@ -1,0 +1,80 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Legion mock</title>
+<style>
+:root{--ink:#f2efe9;--dim:#9a958c;--line:rgba(255,255,255,.12)}
+html,body{margin:0;background:#141413;color:var(--ink);font-family:"Geist Mono",ui-monospace,monospace}
+body{padding:28px 24px 48px;max-width:1080px;margin:0 auto}
+h1{font-size:14px;letter-spacing:.18em;font-weight:500;margin:0 0 6px}
+h2{font-size:12px;letter-spacing:.14em;font-weight:500;margin:0 0 4px}
+p{font-size:12.5px;color:var(--dim);line-height:1.6;margin:0 0 16px;max-width:780px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;align-items:center}
+button{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer}
+button.on{border-color:#E24B4A;color:#F09595}
+.sec{border:1px solid var(--line);border-radius:14px;padding:16px;background:rgba(255,255,255,.025);margin-bottom:18px}
+.row{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start}
+.item{display:flex;flex-direction:column;gap:8px}
+.cap{font-size:11px;color:var(--dim)}
+.big{width:420px;height:420px;max-width:100%;border-radius:12px;background:#0e0e0d;border:1px solid var(--line)}
+.big canvas{width:100%;height:100%;display:block}
+.bubble{width:120px;height:120px;border-radius:60px;background:rgba(30,30,32,.6);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.45);overflow:hidden}
+.bubble canvas{width:120px;height:120px;display:block}
+.zoom{width:240px;height:240px;border-radius:120px;overflow:hidden;background:rgba(30,30,32,.6);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.zoom canvas{width:240px;height:240px;display:block}
+#list{font-size:12px;line-height:1.9;min-width:200px}
+#list span{display:inline-block;padding:0 9px;margin-left:8px;border:1px solid var(--line);border-radius:99px;font-size:11px}
+.s-running{color:#FAC775}.s-needs{color:#CFE6FF}.s-done{color:#9fd8a8}.s-failed{color:#8C8C92}
+</style></head><body>
+<h1>LEGION · MOCK</h1>
+<p>Units as amber continents on the globe, each with a satellite. Needs approval turns blue, done flashes and melts into the core, failed breaks off grey. The big orb and the mini share the same units and state.</p>
+<div class="bar" id="bar"></div>
+<div class="sec"><div class="row">
+  <div class="item"><div class="big"><canvas id="big"></canvas></div><div class="cap">full detail</div></div>
+  <div class="item"><div class="bubble"><canvas id="mini"></canvas></div><div class="cap">mini, real size</div>
+    <div id="list" style="margin-top:14px"></div></div>
+  <div class="item"><div class="zoom"><canvas id="zoom"></canvas></div><div class="cap">mini, 2x</div></div>
+</div></div>
+<script src="orb.js"></script>
+<script>
+const dpr = window.devicePixelRatio || 1, $ = id => document.getElementById(id);
+const fit = (cv, w) => { cv.width = cv.height = Math.round(w * dpr); return cv.getContext("2d"); };
+const bigX = fit($("big"), 420), miniX = fit($("mini"), 120), zoomX = fit($("zoom"), 240);
+const big = new Orb(), mini = new Orb(), orbs = [big, mini];
+let units = [], nextId = 1, ids = 0, auto = true, flags = { mute: false, disc: false };
+const push = () => { const u = units.map(x => ({ id: x.id, status: x.status })); orbs.forEach(o => o.units = u.map(v => ({ ...v }))); renderList(); };
+function renderList() { $("list").innerHTML = units.length ? units.map(u => `${u.name}<span class="s-${u.status}">${u.status}</span>`).join("<br>") : "<span style='margin:0'>no units</span>"; }
+const oldest = st => units.find(u => u.status === st);
+const act = {
+  add() { const n = nextId++; units.push({ id: "u" + n, name: "Unit " + n, status: "running" }); push(); },
+  finish() { const u = oldest("running") || oldest("needs"); if (u) { u.status = "done"; push(); setTimeout(() => { units = units.filter(x => x !== u); push(); }, 1300); } },
+  fail() { const u = oldest("running") || oldest("needs"); if (u) { u.status = "failed"; push(); setTimeout(() => { units = units.filter(x => x !== u); push(); }, 1300); } },
+  needs() { const u = oldest("running"); if (u) { u.status = "needs"; push(); } },
+  approve() { const u = oldest("needs"); if (u) { u.status = "running"; push(); } },
+  summon() { orbs.forEach(o => o.summon()); },
+};
+const setState = s => { orbs.forEach(o => o.state = s); document.querySelectorAll("#bar button[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === s)); };
+const B = [["Add unit", "add"], ["Finish oldest", "finish"], ["Fail oldest", "fail"], ["Needs approval", "needs"], ["Approve", "approve"]];
+const bar = $("bar"), mk = (label, fn, s) => { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; if (s) b.dataset.s = s; bar.appendChild(b); return b; };
+B.forEach(([l, a]) => mk(l, () => { auto = false; autoBtn.classList.remove("on"); act[a](); }));
+[["Idle", "idle"], ["Listening", "listen"], ["Speaking", "speak"], ["Thinking", "think"]].forEach(([l, s]) => mk(l, () => { auto = false; autoBtn.classList.remove("on"); setState(s); }, s));
+const flag = (label, key, prop) => { const b = mk(label, () => { flags[key] = !flags[key]; orbs.forEach(o => o[prop] = flags[key]); b.classList.toggle("on", flags[key]); }); };
+flag("Mute", "mute", "muted"); flag("Disconnect", "disc", "disconnected");
+mk("Summon", () => act.summon());
+const autoBtn = mk("Auto demo", () => { auto = !auto; autoBtn.classList.toggle("on", auto); if (auto) { script.i = 0; script.next = 0; } }); autoBtn.classList.add("on");
+
+// scripted story, repeats: [seconds to wait after, action]
+const story = [[1.2, () => act.summon()], [2, () => setState("listen")], [2.5, () => setState("think")], [1.5, () => act.add()], [1.5, () => act.add()],
+  [3, () => act.needs()], [3, () => act.approve()], [2.5, () => setState("speak")], [3, () => act.finish()], [3, () => act.fail()], [2, () => setState("idle")], [3.5, () => {}]];
+const script = { i: 0, next: 0 };
+function runStory(t) { if (!auto || t < script.next) return; const [w, f] = story[script.i]; f(); script.next = t + w; script.i = (script.i + 1) % story.length; }
+
+setState("idle");
+function frame(ms) { const t = ms / 1000; runStory(t);
+  big.step(t); mini.step(t);
+  bigX.clearRect(0, 0, bigX.canvas.width, bigX.canvas.height); big.render(bigX, t, 210 * dpr, 210 * dpr, 112 * dpr, 1);
+  miniX.clearRect(0, 0, miniX.canvas.width, miniX.canvas.height); mini.render(miniX, t, 60 * dpr, 60 * dpr, 36 * dpr, 0);
+  zoomX.clearRect(0, 0, zoomX.canvas.width, zoomX.canvas.height); const z = miniX.canvas.width, s = z * .62, o = (z - s) / 2; zoomX.drawImage(miniX.canvas, o, o, s, s, 0, 0, zoomX.canvas.width, zoomX.canvas.height);
+  requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script>
+</body></html>
