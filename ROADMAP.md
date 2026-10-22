@@ -189,7 +189,7 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - Test hook: distributed notification `dev.ultron.mode` with "full", "orb", "show" or "hide" (used for the measurements).
 - The certificate also had to be trusted for code signing (the user ran `security add-trusted-cert`): with an untrusted certificate macOS still asked for the mic after every rebuild. Confirmed by the user: no mic prompt after a rebuild.
 
-### 0.7-alpha: The Legion — built 2026-10-22, waiting for the user's live verdict
+### 0.7-alpha: The Legion — shipped 2026-10-22 (the user tried it live: it feels right)
 Plan and split: `plans/0.7-Legion.md`. Built:
 - Orb: an amber continent and a satellite per running unit; blue-white when it needs approval; done flashes and melts into the core; failed goes grey and tears off. Idle shrinks to 85%, asleep is grey, disconnected freezes grey, the orb assembles when ⌥ Space brings it up. Mini orb shows at most 3 units. Mock: `ui/mock-legion.html`.
 - LEGION card: unit names, "en route / awaiting authorization / complete / stood down / lost", steps as unit chatter.
@@ -199,7 +199,7 @@ Plan and split: `plans/0.7-Legion.md`. Built:
 - Strings dialog: "Unit 7 requests permission to run ...", a denial is "Unit 7 stood down"; bypass suite still 32/32.
 - Menu-bar ring shows the number of units out.
 - Live check (spoken request, two jobs): two units went out at once, both came back with their callout and a short summary.
-- Not yet: the user's own live session and verdict on the feel; an approval and a denial in a live run.
+- Still to see live: an approval and a denial.
 
 Goal: Ultron feels like it commands an army of AI units instead of doing the work itself.
 
