@@ -121,10 +121,14 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if self?.full == true, app?.processIdentifier != getpid() { self?.setMode(full: false) }
         }
-        // Test hook: `notifyutil`-style local trigger, e.g. from a script: dev.ultron.mode with object "full"/"orb".
+        // Test hook for scripts: distributed notification dev.ultron.mode, object "full", "orb", "show" or "hide".
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("dev.ultron.mode"), object: nil,
                                                             queue: .main) { [weak self] n in
-            self?.setMode(full: (n.object as? String) == "full")
+            switch n.object as? String {
+            case "show": self?.show()
+            case "hide": self?.hide()
+            case let m: self?.setMode(full: m == "full")
+            }
         }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }

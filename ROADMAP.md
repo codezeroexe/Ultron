@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.6.4.1-alpha
+## Where we are now: 0.6.5-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -182,9 +182,12 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - The hidden page no longer draws the orb at launch.
 - Not yet seen by the user.
 
-### 0.6.5-alpha: Orb heat
-- Cut the orb's idle drawing cost (about 42% of a core for WebKit drawing plus 11% for the page with the orb visible), which also slows replies while the app is open.
-- A fixed local signing identity so Swift rebuilds stop asking for the mic again (one keychain change, asked first).
+### 0.6.5-alpha: Orb heat measured, stable signing — shipped 2026-10-22
+- Measured CPU (share of one core, idle, mic off, 12 s each): hidden ~5%, corner orb ~28% (was ~53% before the mini orb), full view ~50%. The orb is now away unless summoned, so most of the day it costs ~5%.
+- Tried and dropped, no measurable gain: a cheaper glow without blur() filters, batching the dots into a few fills, removing the cards' CSS blur. The cost is redrawing a large Retina canvas over the glass each frame, not the number of draw calls. If the full view ever runs warm: WebGL drawing, or a lower idle frame rate there.
+- Builds are signed with a local self-signed identity, "Ultron Local Signing" (login keychain, 10 years), so macOS keeps the mic permission across rebuilds. Setup in `mac/README.md`; build.sh falls back to ad-hoc if it is missing.
+- Test hook: distributed notification `dev.ultron.mode` with "full", "orb", "show" or "hide" (used for the measurements).
+- Not yet confirmed by the user: no mic prompt after the next rebuild.
 
 ### 0.7-alpha: The Legion
 Goal: Ultron feels like it commands an army of AI units instead of doing the work itself.
@@ -300,3 +303,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.6.4-alpha: light mini orb in the corner, detailed orb in full view, the grow/shrink fills the detail in live. Orb heat moved to 0.6.5.
 - 2026-10-22: 0.6.4.1-alpha: ⌥ Space summons and dismisses the orb, ⌥ ⇧ Space for the full view, glass tint no longer flips between dark and light.
 - 2026-10-22: Wake word dropped at the user's request: ⌥ Space stays the only way to talk to Ultron. Legion is now 0.7-alpha, the two-week test 0.8-beta.
+- 2026-10-22: 0.6.5-alpha: orb CPU measured (hidden ~5%, corner ~28%, full ~50%), builds signed with a stable local identity so the mic permission survives rebuilds.

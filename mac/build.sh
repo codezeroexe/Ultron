@@ -31,5 +31,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$APP/Contents/Info.plist"
-codesign -s - --force "$APP"
+# Sign with the local identity when it exists, so macOS keeps the mic permission across rebuilds (an ad-hoc
+# signature changes every build, and macOS treats each build as a new app). Create it once: see README in mac/.
+ID="Ultron Local Signing"
+if security find-identity -p codesigning | grep -q "\"$ID\""; then
+  codesign -s "$ID" --force "$APP"
+else
+  echo "warning: no '$ID' identity, signing ad-hoc (macOS will ask for the mic again)"
+  codesign -s - --force "$APP"
+fi
 echo "$PWD/$APP"
