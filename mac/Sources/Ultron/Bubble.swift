@@ -17,7 +17,7 @@ final class BubbleController: NSObject {
     private struct Ask { let id, unit, what, detail: String; let canRemember: Bool; let expires: Double; var shownAt: Date? }
 
     private static let ink = hex(0xf2efe9), dim = hex(0x8f8a82), soft = hex(0xc9c3b8), amber = hex(0xFAC775), blue = hex(0x9CC8F0)
-    private static let radius: CGFloat = 18, innerMax: CGFloat = 300, padX: CGFloat = 15, padY: CGFloat = 12, gap: CGFloat = 12
+    private static let radius: CGFloat = 18, innerMax: CGFloat = 300, capMax: CGFloat = 400, padX: CGFloat = 15, padY: CGFloat = 12, gap: CGFloat = 12
 
     var onAnswer: ((String, String) -> Void)?
     private let orb: OrbController
@@ -145,7 +145,7 @@ final class BubbleController: NSObject {
         }
     }
 
-    private func capFont() -> NSFont { .monospacedSystemFont(ofSize: isUnit ? 12 : 13.5, weight: isUnit ? .regular : .light) }
+    private func capFont() -> NSFont { .monospacedSystemFont(ofSize: isUnit ? 12.5 : 14.5, weight: isUnit ? .regular : .light) }
 
     private func capString(_ n: Int) -> NSAttributedString {
         let m = NSMutableAttributedString()
@@ -204,25 +204,24 @@ final class BubbleController: NSObject {
         btns = [:]; capLabel = nil
         var rows: [(NSView?, CGFloat, CGFloat)] = []  // view, height, gap above
         var w: CGFloat = 150
+        let maxW = mode == .caption ? Self.capMax : Self.innerMax
         @discardableResult
         func label(_ s: NSAttributedString, lines: Int = 0, gap g: CGFloat = 0) -> NSTextField {
             let f = NSTextField(labelWithAttributedString: s)
             f.maximumNumberOfLines = lines
             f.lineBreakMode = lines > 0 ? .byTruncatingTail : .byWordWrapping
             f.cell?.wraps = true
-            let r = s.boundingRect(with: NSSize(width: Self.innerMax, height: 10000), options: [.usesLineFragmentOrigin, .usesFontLeading])
-            var h = ceil(r.height)
-            if lines > 0, let font = s.attribute(.font, at: 0, effectiveRange: nil) as? NSFont {
-                h = min(h, ceil(font.boundingRectForFont.height) * CGFloat(lines))
-            }
-            w = max(w, min(Self.innerMax, ceil(r.width) + 2))
-            rows.append((f, h, g)); content.addSubview(f)
+            f.cell?.truncatesLastVisibleLine = lines > 0
+            // Widest line, measured the way the field draws it (cell insets included), so nothing wraps unexpectedly.
+            let one = f.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 10000, height: 10000)).width ?? 0
+            w = max(w, min(maxW, ceil(one)))
+            rows.append((f, 0, g)); content.addSubview(f)
             return f
         }
         var bar: NSView?
         switch mode {
         case .caption:
-            if let p = prev { label(text(p, size: 12, color: Self.dim)) }
+            if let p = prev, (p.count + words.joined(separator: " ").count) < 260 { label(text(p, size: 12, color: Self.dim)) }
             capLabel = label(capString(words.count), gap: prev == nil ? 0 : 3)
             capLabel?.attributedStringValue = capString(shown)
         case .result:
@@ -267,7 +266,14 @@ final class BubbleController: NSObject {
         case .none: return
         }
         var y = Self.padY
-        for (v, h, g) in rows {
+        for (v, h0, g) in rows {
+            var h = h0
+            if let f = v as? NSTextField {  // height for the final width, as drawn; detail capped at its line limit
+                h = ceil(f.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: w, height: 10000)).height ?? 16)
+                if f.maximumNumberOfLines > 0, let font = f.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont {
+                    h = min(h, ceil(font.ascender - font.descender + font.leading + 1) * CGFloat(f.maximumNumberOfLines) + 4)
+                }
+            }
             y += g
             v?.frame = NSRect(x: Self.padX, y: y, width: w, height: h)
             y += h

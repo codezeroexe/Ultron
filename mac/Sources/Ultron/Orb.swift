@@ -133,12 +133,15 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if self?.full == true, app?.processIdentifier != getpid() { self?.setMode(full: false) }
         }
-        // Test hook for scripts: distributed notification dev.ultron.mode, object "full", "orb", "show" or "hide".
+        // Test hook for scripts: distributed notification dev.ultron.mode, object "full", "orb", "show" or "hide",
+        // or "caption:<text>" to show a caption in the bubble (display only; approvals never come this way).
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("dev.ultron.mode"), object: nil,
                                                             queue: .main) { [weak self] n in
             switch n.object as? String {
             case "show": self?.show()
             case "hide": self?.hide()
+            case let m? where m.hasPrefix("caption:"):
+                self?.onBubble?(["type": "caption", "text": String(m.dropFirst(8)), "dur": 3, "unit": false])
             case let m: self?.setMode(full: m == "full")
             }
         }
