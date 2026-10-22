@@ -83,7 +83,9 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.contentView = container
         glass.cornerRadius = Self.orbSize.width / 2
         dim.wantsLayer = true
-        dim.layer?.backgroundColor = NSColor(calibratedWhite: 0.05, alpha: 0.48).cgColor
+        // Pure black, not grey, over the frost. Tune with: defaults write dev.ultron.app glassDim 0.6
+        let darkness = UserDefaults.standard.object(forKey: "glassDim") as? Double ?? 0.58
+        dim.layer?.backgroundColor = NSColor(calibratedWhite: 0, alpha: darkness).cgColor
         frost.material = .hudWindow
         frost.blendingMode = .behindWindow
         frost.state = .active  // same look focused or not
