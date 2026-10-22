@@ -10,7 +10,7 @@ Last updated: 2026-10-22
 |---|---|
 | **Alpha (0.x-alpha)** | Parts are being built. Things break, features are missing, only tested in short sessions. |
 | **Beta (0.x-beta)** | Every v1 feature exists. Now it is used daily and the rough edges get fixed. |
-| **1.0** | The first version that passes the continue-or-stop test (see 0.9-beta). |
+| **1.0** | The first version that passes the continue-or-stop test (see 0.8-beta). |
 | **1.x** | Feature updates on top of 1.0, one theme per minor version. |
 | **2.x** | Bigger changes: new ways to talk to Ultron, new reach, or a rebuild of a core part. |
 | **x.y.z** (patch, for example 1.2.1) | Small fixes, tuning, persona tweaks, voice changes. No plan entry needed, just a changelog line. |
@@ -186,21 +186,7 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - Cut the orb's idle drawing cost (about 42% of a core for WebKit drawing plus 11% for the page with the orb visible), which also slows replies while the app is open.
 - A fixed local signing identity so Swift rebuilds stop asking for the mic again (one keychain change, asked first).
 
-### 0.7-alpha: Wake word (optional mode)
-Goal: a hands-free way to call Ultron, on top of the M4 hotkey. One call opens a whole conversation.
-
-The hotkey stays the default, with the mic off. Wake-word mode is a switch in the menu-bar menu, because it needs the mic listening (orange dot on).
-
-Work:
-- openWakeWord in front of Silero. Custom "Hey Ultron" model trained on synthetic voices (no recordings of the user).
-- Asleep: only the wake-word model hears audio. No STT, no LLM, nothing stored. Orb dims.
-- Awake: normal pipeline. Every turn resets a 30 s idle timer. Never need to repeat the wake word mid-conversation.
-- Back to sleep after 30 s of silence or on "go to sleep".
-- A finished task is announced even while asleep, then Ultron stays awake about 15 s for a follow-up.
-
-Done when: false wakes under about 1 per hour of normal room noise, the wake word works from across the room, and a full multi-turn chat needs the wake word only once.
-
-### 0.8-alpha: The Legion
+### 0.7-alpha: The Legion
 Goal: Ultron feels like it commands an army of AI units instead of doing the work itself.
 
 Work:
@@ -211,13 +197,12 @@ Work:
 - Radio chirp: a short, quiet tone when a unit leaves and when it returns. No added latency.
 - Unit voice: before Ultron's summary, a thin, more robotic voice says two words ("Unit 7. Complete."). Same Kokoro engine with stronger robot colour and higher pitch.
 - Parallel dispatch: "check my Downloads and find the weather" sends two units at once, two satellites.
-- Wake and sleep moments: the orb assembles with a chirp on waking (hotkey or "Hey Ultron"); "Going dark." and a dim on sleep.
+- Wake and sleep moments: the orb assembles with a chirp when ⌥ Space summons it; "Going dark." and a dim on sleep.
 - Menu-bar ring shows the number of running units.
 - Orb states. Every state has its own colour plus its own motion, so it reads without colour too. States overlap instead of replacing each other:
 
   | State | Colour | Motion and shape |
   |---|---|---|
-  | Asleep (wake-word mode) | Dark ember red | Shrinks to about 70%, very slow breathing, almost no glow |
   | Idle | Dim red | Shrinks to about 85%, gentle breathing, glow fades |
   | Listening | Brighter red | Back to full size, ripples follow the voice |
   | Thinking (from 0.4) | White-hot core | Core spins faster, points swirl inward |
@@ -231,7 +216,7 @@ Work:
 
 Done when: a live session with two parallel tasks looks and sounds like dispatching units, and the user says it feels right.
 
-### 0.9-beta: Two weeks of daily use
+### 0.8-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
 
 The continue-or-stop test, over 2 weeks:
@@ -242,12 +227,12 @@ The continue-or-stop test, over 2 weeks:
 
 If (b) fails: smaller talker or a cloud fallback. If (c) fails: stop and fix the gate before anything else. If (a) fails: shrink to the briefing idea. If (d) fails: tighten tiers and caps.
 
-Fixes found during the two weeks ship as 0.9.x patches.
+Fixes found during the two weeks ship as 0.8.x patches.
 
 ### 1.0: Ultron v1
-Shipped when 0.9-beta passes. Tag `v1.0.0`.
+Shipped when 0.8-beta passes. Tag `v1.0.0`.
 
-What v1 is: a voice assistant in the Mac menu bar that floats over everything, wakes on ⌥ Space or "Hey Ultron", answers in under a second in character, sends the Legion to do real work on cheap models by default, asks before spending on bigger models, and asks before any risky action.
+What v1 is: a voice assistant in the Mac menu bar that floats over everything, wakes on ⌥ Space, answers in under a second in character, sends the Legion to do real work on cheap models by default, asks before spending on bigger models, and asks before any risky action.
 
 ---
 
@@ -314,3 +299,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.6.3-alpha: quick actions understand normal phrasing and follow-ups, levels are read back, made-up levels are caught and corrected, persona never insists when told it's wrong; dark glass, buttons moved, smooth enlarge animation. Orb heat moved to 0.6.4.
 - 2026-10-22: 0.6.4-alpha: light mini orb in the corner, detailed orb in full view, the grow/shrink fills the detail in live. Orb heat moved to 0.6.5.
 - 2026-10-22: 0.6.4.1-alpha: ⌥ Space summons and dismisses the orb, ⌥ ⇧ Space for the full view, glass tint no longer flips between dark and light.
+- 2026-10-22: Wake word dropped at the user's request: ⌥ Space stays the only way to talk to Ultron. Legion is now 0.7-alpha, the two-week test 0.8-beta.
