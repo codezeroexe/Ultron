@@ -50,19 +50,27 @@ RANGE = 0.85  # pitch movement slightly under natural
 SENT = re.compile(r"(?<=[.!?])\s+(?=\S)")
 
 
-# [unit] voice: thinner and more robotic than Ultron's (same engine). Higher pitch in the model, flatter
-# pitch movement, bass cut, ring-modulation mixed in. Per line only: it never becomes the remembered mood.
-UNIT_ST = 4.0  # pitch up, semitones
-UNIT_RANGE = 0.55  # flatter pitch movement
-UNIT_RING_HZ, UNIT_RING = 70.0, 0.4  # ring-mod carrier and wet level (kept low so words stay clear)
-_UNIT_HP = butter(2, 350, "highpass", fs=SR, output="sos")
+# [unit] voice: a different speaker from Ultron, through a radio. Its own Kokoro voice (female, crisp), a little
+# higher and flatter, band-passed like a radio, ring-modulated and lightly bit-crushed, then levelled up so it is
+# not quieter than Ultron. A 0.5 s pause follows so Ultron's reply starts clearly after it.
+UNIT_VOICE = "af_nova"
+UNIT_ST = 2.0  # pitch up, semitones
+UNIT_RANGE = 0.4  # flatter pitch movement
+UNIT_RING_HZ, UNIT_RING = 140.0, 0.5  # ring-mod carrier and wet level
+UNIT_CRUSH = 0.25  # share of the 6-bit crushed signal
+UNIT_PEAK = 0.95  # level after processing
+UNIT_GAP = 0.5  # seconds of silence before Ultron speaks
+_UNIT_BP = butter(2, [450, 3400], "bandpass", fs=SR, output="sos")
 
 
 def unit_voice(x):
-    """Post-process for the unit voice: thin it, then ring-modulate a share of it."""
-    x = sosfilt(_UNIT_HP, x)
+    """Post-process for the unit voice: radio band, ring modulation, a little bit-crush, then level it up."""
+    x = sosfilt(_UNIT_BP, x)
     ring = x * np.sin(2 * np.pi * UNIT_RING_HZ * np.arange(len(x)) / SR)
-    return ((1 - UNIT_RING) * x + UNIT_RING * ring).astype(np.float32)
+    x = (1 - UNIT_RING) * x + UNIT_RING * ring
+    x = (1 - UNIT_CRUSH) * x + UNIT_CRUSH * np.round(x * 32) / 32
+    peak = np.max(np.abs(x)) or 1.0
+    return (x * (UNIT_PEAK / peak)).astype(np.float32)
 
 
 def parse_mood(text, current="calm"):
@@ -149,6 +157,7 @@ class Worker:
             self.voice = voice
             self.pipe = self.model._get_pipeline(voice[0])
             self.pack = self.pipe.load_voice(voice)
+            self.unit_pack = self.pipe.load_voice(UNIT_VOICE)  # same language pipeline ("a"), a different speaker
             # Test generation to ensure everything works
             warm = list(self.model.generate(text="test", voice=voice, speed=1.0, lang_code=voice[0]))
             prosody.speak(self.model, self.pipe, self.pack, "Ready... now.")  # warm the prosody path too
@@ -174,15 +183,15 @@ class Worker:
             gap = np.zeros(int(SR * max(0.0, GAP_SECS - (TAIL_SECS if ROOM else 0))), dtype=np.float32)  # tail rings inside the gap
             parts = []  # gap goes after each sentence, so Pipecat chunks and in-chunk sentences space alike
             for i, sent in enumerate(sentences):
-                audio = prosody.speak(self.model, self.pipe, self.pack, sent, speed, style)
+                audio = prosody.speak(self.model, self.pipe, self.unit_pack if unit else self.pack, sent, speed, style)
                 if audio is None:  # prosody could not plan it: plain Kokoro. Voice prefix is the language code: "b" British.
                     audio = np.concatenate([np.array(r.audio, copy=True).reshape(-1) for r in
-                                            self.model.generate(text=sent, voice=self.voice, speed=speed, lang_code=self.voice[0])] or [np.zeros(0)])
+                                            self.model.generate(text=sent, voice=UNIT_VOICE if unit else self.voice, speed=speed, lang_code=self.voice[0])] or [np.zeros(0)])
                 if not audio.size or np.max(np.abs(audio)) < 1e-6:
                     continue
                 audio = trim(audio)
-                if unit:  # no room tail; short gap so the summary follows right behind
-                    parts += [shape(unit_voice(audio), robot=0.1, room=0), np.zeros(int(SR * 0.2), np.float32)]
+                if unit:  # no room tail; the pause sits between the callout and Ultron's reply
+                    parts += [unit_voice(shape(audio, robot=0, room=0)), np.zeros(int(SR * UNIT_GAP), np.float32)]
                 else:
                     parts += [shape(audio), gap]
             if not parts:

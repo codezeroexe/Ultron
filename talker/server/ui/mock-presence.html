@@ -1,0 +1,189 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presence mock</title>
+<style>
+:root{--ink:#f2efe9;--soft:#c9c3b8;--dim:#8f8a82;--line:rgba(255,255,255,.12);--red:#F09595;--amber:#FAC775;--blue:#9CC8F0;--green:#97C459}
+html,body{margin:0;background:#101010;color:var(--ink);font-family:"Geist Mono",ui-monospace,SFMono-Regular,monospace}
+.page{padding:20px 16px 40px;max-width:1500px;margin:0 auto}
+.page>h1{font-size:14px;letter-spacing:.18em;font-weight:500;margin:0 0 6px}
+.page>p{font-size:12.5px;color:var(--dim);line-height:1.6;margin:0 0 14px;max-width:820px}
+/* the screen: drawn at 1440x900 and scaled to fit */
+.fit{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.screen{position:absolute;left:0;top:0;width:1440px;height:900px;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(circle at 18% 30%,#3b5b8c,transparent 40%),radial-gradient(circle at 78% 22%,#8a4b3a,transparent 38%),radial-gradient(circle at 60% 88%,#2f6b5e,transparent 40%),#1d2230}
+.glass{position:absolute;inset:0;background:rgba(14,14,16,.62);backdrop-filter:blur(40px) saturate(1.2);-webkit-backdrop-filter:blur(40px) saturate(1.2)}
+.win{position:absolute;top:22px;left:20px;display:flex;gap:10px}
+.win i{width:20px;height:20px;border-radius:10px;background:rgba(255,255,255,.22);display:grid;place-items:center;font-style:normal;font-size:11px;color:rgba(0,0,0,.6)}
+/* top bar */
+.top{position:absolute;top:20px;left:92px;right:28px;display:flex;align-items:center;gap:14px;font-size:13px}
+.brand{letter-spacing:.22em;color:var(--soft)}
+.pill{padding:3px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.18);color:var(--red);font-size:12px;display:flex;gap:8px;align-items:center}
+.pill b{width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red)}
+.mood{color:var(--dim);font-size:12px}
+.sp{flex:1}
+.keys{color:var(--dim);font-size:11.5px;display:flex;gap:14px}
+.keys kbd{font-family:inherit;border:1px solid rgba(255,255,255,.18);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--soft)}
+.clock{color:var(--soft);font-size:13px}
+/* orb + conversation */
+#orb{position:absolute;left:150px;top:90px;width:620px;height:620px}
+.convo{position:absolute;left:90px;width:740px;bottom:96px;font-size:14px}
+.turn{display:flex;gap:14px;padding:5px 0;opacity:.45}
+.turn.now{opacity:1}
+.who{width:62px;flex:none;color:var(--dim);font-size:11px;letter-spacing:.14em;padding-top:4px}
+.turn.ultron .what{font-weight:300;font-size:21px;line-height:1.4;color:var(--ink)}
+.turn.you .what{font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:var(--soft)}
+.turn.unit .what{color:var(--amber);font-size:13px;letter-spacing:.06em}
+.caret{display:inline-block;width:8px;height:20px;background:var(--red);vertical-align:-3px;margin-left:3px;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+/* right column */
+.col{position:absolute;top:76px;right:28px;width:420px;display:flex;flex-direction:column;gap:14px}
+.card{border-radius:14px;padding:14px 16px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);font-size:12.5px;line-height:1.5}
+.card h4{margin:0 0 10px;font-size:11px;letter-spacing:.2em;font-weight:500;color:var(--dim);display:flex;justify-content:space-between}
+.card h4 span{letter-spacing:.04em;color:var(--soft)}
+.unit{display:grid;grid-template-columns:30px 1fr auto;gap:4px 10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.07)}
+.unit:first-of-type{border-top:0;padding-top:2px}
+.badge{grid-row:span 3;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#1b1406;background:var(--amber);box-shadow:0 0 14px rgba(250,199,117,.45)}
+.unit.needs .badge{background:var(--blue);box-shadow:0 0 14px rgba(156,200,240,.5)}
+.unit.done .badge{background:var(--green);box-shadow:none}
+.unit.failed .badge{background:#6f6f74;box-shadow:none}
+.uname{color:var(--ink)}
+.ustat{font-size:11.5px;color:var(--amber)}
+.unit.needs .ustat{color:var(--blue)}.unit.done .ustat{color:var(--green)}.unit.failed .ustat{color:#9a9aa0}
+.ubrief{grid-column:2/4;color:var(--soft)}
+.uchat{grid-column:2/4;color:var(--dim);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uchat i{font-style:normal;color:var(--amber)}
+.ask{grid-column:2/4;margin-top:4px;padding:7px 10px;border-radius:9px;background:rgba(156,200,240,.1);border:1px solid rgba(156,200,240,.3);color:var(--blue);font-size:11.5px}
+.bar{grid-column:2/4;height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:3px}
+.bar b{display:block;height:100%;background:var(--amber);transition:width .6s}
+.row{display:flex;gap:10px;align-items:center;padding:3px 0;white-space:nowrap;overflow:hidden}
+.row .d{width:7px;height:7px;border-radius:50%;flex:none}
+.row .t{color:var(--dim);font-size:11px;margin-left:auto}
+.row .x{overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+.legend{display:flex;gap:14px;color:var(--dim);font-size:10.5px;margin-top:8px}
+.legend span{display:flex;gap:6px;align-items:center}
+.mac{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:5px 10px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:var(--soft);font-size:11.5px}
+.chip em{font-style:normal;color:var(--dim);margin-left:6px}
+/* bottom bar */
+.bottom{position:absolute;left:90px;right:28px;bottom:26px;display:flex;align-items:center;gap:22px;font-size:11.5px;color:var(--dim)}
+.mic{display:flex;align-items:center;gap:10px;color:var(--red)}
+.mic .lv{display:flex;gap:3px;align-items:center;height:18px}
+.mic .lv b{width:3px;border-radius:2px;background:var(--red);height:20%}
+.ok{display:flex;align-items:center;gap:7px}.ok b{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:16px}
+.notes div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:12px;color:var(--dim);line-height:1.55}
+.notes b{color:var(--ink);font-weight:500;display:block;margin-bottom:4px;letter-spacing:.06em}
+</style></head><body><div class="page">
+<h1>PRESENCE · REWORK MOCK</h1>
+<p>The full view at Mac screen proportions, with live fake data. New: the units each get a numbered badge matching their patch on the orb, a conversation history instead of a single line, the approval log renamed and explained, recent Mac controls, the shortcuts in the top bar, and a status bar along the bottom.</p>
+<div class="fit" id="fit"><div class="screen" id="screen">
+  <div class="glass"></div>
+  <div class="win"><i>×</i><i>⏻</i></div>
+  <div class="top">
+    <span class="brand">ULTRON</span>
+    <span class="pill" id="pill"><b></b><span id="st">listening</span></span>
+    <span class="mood" id="mood">calm</span>
+    <span class="sp"></span>
+    <span class="keys"><span><kbd>⌥ Space</kbd> talk / dismiss</span><span><kbd>⌥ ⇧ Space</kbd> back to orb</span><span><kbd>esc</kbd> close</span></span>
+    <span class="clock" id="clock"></span>
+  </div>
+  <canvas id="orb"></canvas>
+  <div class="convo" id="convo"></div>
+  <div class="col">
+    <div class="card"><h4>LEGION <span id="ucount">2 units out</span></h4><div id="units"></div></div>
+    <div class="card"><h4>APPROVALS <span>every step a unit takes</span></h4><div id="log"></div>
+      <div class="legend"><span><i class="row d" style="background:#6c6c70;display:inline-block;width:7px;height:7px;border-radius:50%"></i>safe, ran by itself</span><span><i style="background:var(--blue);display:inline-block;width:7px;height:7px;border-radius:50%"></i>you approved</span><span><i style="background:#E24B4A;display:inline-block;width:7px;height:7px;border-radius:50%"></i>blocked</span></div></div>
+    <div class="card"><h4>MAC <span>done on the spot, no unit</span></h4><div class="mac" id="mac"></div></div>
+  </div>
+  <div class="bottom">
+    <span class="mic"><span class="lv" id="lv"></span><span>mic on</span></span>
+    <span class="ok"><b></b>connected</span>
+    <span>reply 1.4 s</span>
+    <span class="sp" style="flex:1"></span>
+    <span>today: 6 units · 1 squad · 0 legion</span>
+  </div>
+</div></div>
+<div class="notes">
+  <div><b>LEGION</b>Each unit has a badge with its number, in the same colour as its patch on the orb (amber working, blue waiting for you, green done, grey lost). Its live step shows as chatter, with a thin progress line by steps used. A unit waiting for you says what it wants and where to answer.</div>
+  <div><b>APPROVALS</b>Was "Strings". Every action a unit takes passes this gate first: safe ones (reading files, listing folders) run by themselves, risky ones wait for your click in a Mac dialog, anything you don't approve is blocked. This card is the gate's log.</div>
+  <div><b>CONVERSATION</b>The last few turns instead of one line: you, Ultron, and the unit callouts, newest at the bottom and brightest, Ultron's words streaming in time with the voice.</div>
+  <div><b>MAC + STATUS</b>Recent instant controls (brightness, volume, dark mode, apps) as chips. The bottom bar shows the mic, the connection, the last reply time, and today's unit use, which the two-week test also counts.</div>
+</div>
+</div>
+<script src="orb.js"></script>
+<script>
+const $ = id => document.getElementById(id), dpr = devicePixelRatio || 1;
+// scale the 1440x900 screen to the box
+const fitScreen = () => { const s = $("fit").clientWidth / 1440; $("screen").style.transform = `scale(${s})`; };
+fitScreen(); addEventListener("resize", fitScreen);
+const cv = $("orb"); cv.width = cv.height = Math.round(620 * dpr * Math.min(1, $("fit").clientWidth / 1440) * 1.6);
+const orb = new Orb(cv, .28); orb.detail = 1;
+setInterval(() => $("clock").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), 1000);
+$("lv").innerHTML = "<b></b>".repeat(5);
+
+// ---- fake session: a script that plays on a loop ----
+let units = [], log = [], turns = [], mac = [["Brightness", "70"], ["Volume", "30"], ["Dark mode", "on"], ["Opened", "Safari"]];
+const T = s => ({ t: s });
+const story = [
+  [0, () => { units = []; log = []; turns = [["you", "Find the biggest file in Downloads, and check my free disk space."]]; state("think"); }],
+  [1.4, () => { turns.push(["ultron", "Two units out."]); state("speak"); }],
+  [2.8, () => { add(5, "Biggest file in ~/Downloads"); add(6, "Free disk space"); state("listen"); }],
+  [3.6, () => { step(5, "Bash", "ls -lS /Users/hari/Downloads"); gate("ls -lS /Users/hari/Downloads", "allow", 5); }],
+  [4.4, () => { step(6, "Bash", "df -h /"); gate("df -h /", "allow", 6); }],
+  [6.2, () => { done(6); turns.push(["unit", "Unit 6. Complete."]); }],
+  [7.0, () => { turns.push(["ultron", "Seventy gigs free. You're fine."]); state("speak"); }],
+  [9.0, () => { step(5, "Read", "/Users/hari/Downloads/BitChord.dmg"); gate("Read BitChord.dmg", "allow", 5); state("listen"); }],
+  [10.0, () => { turns.push(["you", "And read the release notes page for it."]); add(7, "Read BitChord release notes"); state("think"); }],
+  [11.2, () => { turns.push(["ultron", "Sending one."]); state("speak"); }],
+  [12.4, () => { needs(7, "WebFetch bitchord.app/releases"); gate("WebFetch bitchord.app/releases", "wait", 7); state("listen"); }],
+  [15.0, () => { approve(7); gate("WebFetch bitchord.app/releases", "approved", 7); }],
+  [16.0, () => { done(5); turns.push(["unit", "Unit 5. Complete."]); }],
+  [16.8, () => { turns.push(["ultron", "BitChord is the champ, 332 MB."]); state("speak"); }],
+  [19.0, () => { step(7, "Bash", "curl bitchord.app"); gate("curl bitchord.app", "deny", 7); fail(7); turns.push(["unit", "Unit 7. Stood down."]); state("listen"); }],
+  [21.5, () => { state("idle"); }],
+  [24, () => {}],
+];
+const u = id => units.find(x => x.id === id);
+function add(id, brief) { units.push({ id, brief, status: "running", steps: [], n: 0, max: 15, at: Date.now() }); }
+function step(id, tool, what) { const x = u(id); if (x) { x.steps.push([tool, what]); x.n += 3; } }
+function needs(id, what) { const x = u(id); x.status = "needs"; x.ask = what; }
+function approve(id) { const x = u(id); x.status = "running"; x.ask = null; }
+function done(id) { const x = u(id); x.status = "done"; x.n = x.max; x.end = Date.now(); }
+function fail(id) { const x = u(id); x.status = "failed"; x.end = Date.now(); }
+function gate(what, how, id) { log.unshift([what, how, id, new Date()]); log = log.slice(0, 7); }
+function state(s) { orb.state = s; $("st").textContent = { think: "thinking", speak: "speaking", listen: "listening", idle: "idle" }[s]; }
+let si = 0, t0 = performance.now();
+function tick() {
+  const t = (performance.now() - t0) / 1000;
+  while (si < story.length && t >= story[si][0]) story[si++][1]();
+  if (si >= story.length) { si = 0; t0 = performance.now(); }
+  // orb units: done/failed linger 1.5 s
+  orb.units = units.filter(x => x.status === "running" || x.status === "needs" || Date.now() - x.end < 1500).map(x => ({ id: x.id, status: x.status }));
+  orb.approval = units.some(x => x.status === "needs");
+  draw();
+}
+const STAT = { running: "en route", needs: "awaiting you", done: "complete", failed: "stood down" };
+const ago = d => { const s = Math.round((Date.now() - d) / 1000); return s < 60 ? s + "s" : Math.round(s / 60) + "m"; };
+function draw() {
+  const out = units.filter(x => x.status === "running" || x.status === "needs").length;
+  $("ucount").textContent = out ? `${out} unit${out > 1 ? "s" : ""} out` : "none out";
+  $("units").innerHTML = units.length ? units.slice().reverse().map(x => `<div class="unit ${x.status}"><div class="badge">${x.id}</div>
+    <div class="uname">Unit ${x.id} <span style="color:var(--dim);font-size:11px">· unit · haiku · ${ago(x.at)}</span></div><div class="ustat">${STAT[x.status]}</div>
+    <div class="ubrief">${x.brief}</div>
+    ${x.steps.length && x.status === "running" ? `<div class="uchat"><i>›</i> ${x.steps.at(-1)[0]}: ${x.steps.at(-1)[1]}</div>` : ""}
+    ${x.ask ? `<div class="ask">Wants to: ${x.ask} · answer in the Mac dialog</div>` : ""}
+    ${x.status === "running" || x.status === "needs" ? `<div class="bar"><b style="width:${Math.min(100, x.n / x.max * 100)}%"></b></div>` : ""}</div>`).join("")
+    : `<div style="color:var(--dim)">No units out.</div>`;
+  const COL = { allow: "#6c6c70", approved: "var(--blue)", deny: "#E24B4A", wait: "var(--blue)" };
+  $("log").innerHTML = log.length ? log.map(([w, h, id, d]) => `<div class="row"><i class="d" style="background:${COL[h]}${h === "wait" ? ";box-shadow:0 0 8px var(--blue)" : ""}"></i>
+    <span style="color:var(--dim)">U${id}</span><span class="x">${w}</span><span class="t">${h === "wait" ? "waiting" : h === "deny" ? "blocked" : h === "approved" ? "approved" : "auto"}</span></div>`).join("")
+    : `<div style="color:var(--dim)">No actions yet.</div>`;
+  $("mac").innerHTML = mac.map(([a, b], i) => `<span class="chip">${a} ${b}<em>${[2, 9, 31, 64][i]}m</em></span>`).join("");
+  $("convo").innerHTML = turns.slice(-4).map(([w, x], i, a) => `<div class="turn ${w} ${i === a.length - 1 ? "now" : ""}"><div class="who">${w === "you" ? "YOU" : w === "unit" ? "UNIT" : "ULTRON"}</div>
+    <div class="what">${x}${i === a.length - 1 && w === "ultron" && orb.state === "speak" ? '<span class="caret"></span>' : ""}</div></div>`).join("");
+  document.querySelectorAll("#lv b").forEach((b, i) => b.style.height = (orb.state === "listen" || orb.state === "speak" ? 20 + Math.random() * 80 * (i % 2 ? .6 : 1) : 15) + "%");
+}
+setInterval(tick, 200); tick();
+(function frame(ms) { requestAnimationFrame(frame); orb.draw(ms / 1000); })(0);
+</script>
+</body></html>
