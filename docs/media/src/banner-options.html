@@ -1,0 +1,148 @@
+<!doctype html>
+<!-- Banner directions for the README. Each uses the app's real orb (orb.js). Pick one; it becomes banner.html. -->
+<html><head><meta charset="utf-8"><title>Banner options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400;500&family=Michroma&family=Syncopate:wght@400;700&family=Unbounded:wght@200;300;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f2efe9;--soft:#c9c3b8;--dim:#7d7870;--amber:#FAC775;--blue:#9CC8F0;--red:#F09595}
+html,body{margin:0;background:#141414;color:var(--ink);font-family:"JetBrains Mono",ui-monospace,monospace}
+.page{max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+.page>h1{font:500 13px "JetBrains Mono";letter-spacing:.2em;margin:0 0 6px}
+.page>p{font-size:12.5px;color:var(--dim);margin:0 0 26px;line-height:1.6}
+.opt{margin:0 0 34px}
+.opt h2{font:500 12px "JetBrains Mono";letter-spacing:.16em;margin:0 0 4px}
+.opt h2 b{color:var(--amber);font-weight:500}
+.opt p{font-size:12px;color:var(--dim);margin:0 0 10px;line-height:1.5}
+.b{position:relative;width:1200px;height:400px;overflow:hidden;border-radius:6px;background:#060607}
+canvas.orb,canvas.hud{position:absolute}
+/* log lines (shared) */
+.log{position:absolute;font:400 14px "JetBrains Mono";line-height:1.9}
+.log div{white-space:pre;opacity:0;transition:opacity .25s}
+.log div.on{opacity:1}
+.log i{font-style:normal;display:inline-block;width:84px;color:var(--dim);font-size:11px;letter-spacing:.14em}
+.log .u i{color:var(--amber)}.log .u span{color:var(--amber)}
+.log .y span{color:var(--soft)}
+.caret{display:inline-block;width:8px;height:15px;background:var(--amber);vertical-align:-2px;margin-left:2px}
+
+/* A: Stark HUD */
+#A{background:radial-gradient(circle at 75% 50%,rgba(240,110,90,.10),transparent 42%),#050506}
+#A .mark{position:absolute;left:72px;top:96px;font:400 92px "Michroma";letter-spacing:.12em;line-height:1}
+#A .tag{position:absolute;left:76px;top:212px;font:italic 400 31px "Instrument Serif";color:var(--soft)}
+#A .log{left:78px;top:272px}
+#A .corner{position:absolute;font:400 10.5px "JetBrains Mono";letter-spacing:.22em;color:var(--dim)}
+
+/* B: Title card */
+#B{background:#030303}
+#B .bar{position:absolute;left:0;right:0;height:36px;background:#000;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font:400 10px "JetBrains Mono";letter-spacing:.32em;color:#6d6862;z-index:3}
+#B .bar.top{top:0}#B .bar.bot{bottom:0;justify-content:center}
+#B .mark{position:absolute;left:0;right:0;top:150px;text-align:center;font:400 84px "Syncopate";letter-spacing:.62em;padding-left:.62em;line-height:1;z-index:2;
+  color:#fff;text-shadow:0 0 30px rgba(255,120,90,.55),0 0 2px rgba(255,255,255,.8);mix-blend-mode:screen}
+#B .sub{position:absolute;left:0;right:0;top:300px;text-align:center;font:italic 400 26px "Instrument Serif";color:var(--ink);z-index:2;text-shadow:0 0 12px #000,0 0 24px #000,0 0 3px #000}
+
+/* C: Editorial */
+#C{background:radial-gradient(circle at 22% 50%,rgba(250,170,110,.12),transparent 36%),#0b0908}
+#C .mark{position:absolute;left:470px;top:58px;font:400 150px "Instrument Serif";line-height:1;letter-spacing:-.01em}
+#C .quote{position:absolute;left:478px;top:220px;font:italic 400 34px "Instrument Serif";color:var(--amber)}
+#C .rule{position:absolute;left:478px;top:282px;width:60px;height:1px;background:rgba(255,255,255,.25)}
+#C .desc{position:absolute;left:478px;top:300px;width:560px;font:300 13.5px/1.7 "JetBrains Mono";color:var(--dim)}
+#C .ver{position:absolute;right:34px;top:30px;font:400 11px "JetBrains Mono";letter-spacing:.2em;color:var(--dim);writing-mode:vertical-rl}
+
+/* D: Product */
+#D{background:radial-gradient(circle at 70% 30%,#3b5b8c,transparent 45%),radial-gradient(circle at 95% 85%,#8a4b3a,transparent 40%),radial-gradient(circle at 55% 110%,#2f6b5e,transparent 45%),#141821}
+#D .shade{position:absolute;inset:0;background:linear-gradient(90deg,#08090c 0%,#08090c 36%,rgba(8,9,12,.0) 62%)}
+#D .mark{position:absolute;left:70px;top:118px;font:300 88px "Unbounded";letter-spacing:.04em;line-height:1}
+#D .tag{position:absolute;left:74px;top:228px;font:300 15px/1.7 "JetBrains Mono";color:var(--soft);width:420px}
+#D .orbwrap{position:absolute;right:56px;bottom:56px;width:120px;height:120px;border-radius:60px;overflow:hidden;background:rgba(0,0,0,.55);backdrop-filter:blur(36px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 12px 34px rgba(0,0,0,.5)}
+#D .orbwrap canvas{position:static;width:120px;height:120px}
+#D .bubble{position:absolute;right:190px;bottom:70px;max-width:340px;padding:12px 16px;border-radius:18px;background:rgba(0,0,0,.58);backdrop-filter:blur(36px) saturate(1.15);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 12px 30px rgba(0,0,0,.4);font:300 14px/1.5 "JetBrains Mono";transition:opacity .3s;opacity:0}
+#D .bubble.on{opacity:1}
+#D .bubble h5{margin:0 0 3px;font:500 10.5px "JetBrains Mono";letter-spacing:.16em;color:var(--blue)}
+#D .bubble .d{color:var(--dim);font-size:11.5px;margin:2px 0 9px}
+#D .bubble .btns{display:flex;gap:6px}
+#D .bubble .btns span{font-size:11.5px;border-radius:99px;padding:4px 10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06)}
+#D .bubble .btns .y{background:rgba(156,200,240,.18);border-color:rgba(156,200,240,.5)}
+#D .bubble .unit{color:var(--amber)}
+</style></head><body><div class="page">
+<h1>README BANNER · FOUR DIRECTIONS</h1>
+<p>Each one uses the real orb. All animate; the final one is exported sharp at 2x as a full-colour animation (no GIF dithering).</p>
+
+<div class="opt"><h2><b>A</b> · STARK HUD</h2><p>Wide techy wordmark (Michroma), serif tagline, thin rotating HUD rings around the orb. Instead of pills, a live exchange types itself out: you, Ultron, a unit reporting back.</p>
+<div class="b" id="A">
+  <canvas class="hud" id="Ahud" style="left:640px;top:-60px;width:520px;height:520px"></canvas>
+  <canvas class="orb" id="Aorb" style="left:690px;top:-10px;width:420px;height:420px"></canvas>
+  <div class="corner" style="left:78px;top:40px">ULTRON — 0.7.2 ALPHA</div>
+  <div class="corner" style="right:34px;bottom:30px">MACOS · APPLE SILICON</div>
+  <div class="mark">ULTRON</div>
+  <div class="tag">The voice on your Mac that commands a legion.</div>
+  <div class="log" id="Alog"></div>
+</div></div>
+
+<div class="opt"><h2><b>B</b> · TITLE CARD</h2><p>A film title card: letterbox bars, the name spread across the glowing orb, one line underneath, credits in the bottom bar.</p>
+<div class="b" id="B">
+  <div class="bar top"><span>MACOS · APPLE SILICON</span><span>0.7.2 ALPHA</span></div>
+  <canvas class="orb" id="Borb" style="left:420px;top:16px;width:360px;height:360px"></canvas>
+  <div class="mark">ULTRON</div>
+  <div class="sub">There are strings on me.</div>
+  <div class="bar bot">A LOCAL VOICE &nbsp; · &nbsp; A LEGION OF AI UNITS &nbsp; · &nbsp; NOTHING RISKY WITHOUT YOU</div>
+</div></div>
+
+<div class="opt"><h2><b>C</b> · EDITORIAL</h2><p>Quiet and philosophical: the orb as a small sun, the name in a large serif, the Strings line as the motto, and a plain-words description.</p>
+<div class="b" id="C">
+  <canvas class="orb" id="Corb" style="left:70px;top:40px;width:320px;height:320px"></canvas>
+  <div class="mark">Ultron</div>
+  <div class="quote">There are strings on me.</div>
+  <div class="rule"></div>
+  <div class="desc">A voice assistant for the Mac. It talks on your own machine, sends Claude units to do the real work, and asks before anything risky.</div>
+  <div class="ver">0.7.2 ALPHA</div>
+</div></div>
+
+<div class="opt"><h2><b>D</b> · THE PRODUCT ITSELF</h2><p>Shows the real thing: the mini orb on a desktop with its caption bubble, going from a reply to a unit asking permission.</p>
+<div class="b" id="D">
+  <div class="shade"></div>
+  <div class="mark">ultron</div>
+  <div class="tag">Talk to your Mac. It answers in a second, sends AI units to do the work, and asks before anything risky.</div>
+  <div class="bubble" id="Dbub"></div>
+  <div class="orbwrap"><canvas id="Dorb"></canvas></div>
+</div></div>
+</div>
+
+<script src="../../../talker/server/ui/orb.js"></script>
+<script>
+const dpr = devicePixelRatio || 1, $ = id => document.getElementById(id);
+function mk(id, css, scale, detail) { const c = $(id); c.width = c.height = css * dpr; const o = new Orb(c, scale); o.detail = detail; return o; }
+const A = mk("Aorb", 420, .3, 1), B = mk("Borb", 360, .3, 1), C = mk("Corb", 320, .3, 1), D = mk("Dorb", 120, .3, 0);
+const hud = $("Ahud"); hud.width = hud.height = 520 * dpr; const hx = hud.getContext("2d");
+
+// One 9 s story shared by all four: a question, a unit goes out, it reports back.
+const LOOP = 9, LINES = [[.4, "YOU", "find the biggest file in Downloads", "y"], [2.6, "ULTRON", "Sending a unit.", ""], [5.6, "UNIT 4", "Complete. 2.1 GB, an old installer.", "u"]];
+function log(el, t) {
+  el.innerHTML = LINES.map(([s, who, txt, k]) => { const n = Math.max(0, Math.min(txt.length, Math.floor((t - s) * 34)));
+    const typing = t >= s && n < txt.length;
+    return `<div class="${k} ${t >= s && t < LOOP - .6 ? "on" : ""}"><i>${who}</i><span>${txt.slice(0, n)}</span>${typing ? '<b class="caret"></b>' : ""}</div>`; }).join("");
+}
+function units(o, t) { o.units = t < 2.8 ? [] : t < 6 ? [{ id: 4, status: "running" }] : t < 7.5 ? [{ id: 4, status: "done" }] : []; o.state = t > 2.6 && t < 3.6 || t > 6.4 && t < 8 ? "speak" : "listen"; }
+function rings(t) {
+  const W = hud.width, c = W / 2; hx.clearRect(0, 0, W, W); hx.lineCap = "round";
+  const R = r => r * dpr;
+  const arc = (r, a0, a1, col, w) => { hx.beginPath(); hx.arc(c, c, R(r), a0, a1); hx.strokeStyle = col; hx.lineWidth = R(w); hx.stroke(); };
+  for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283 + t * .05, l = i % 10 ? 4 : 10;
+    hx.beginPath(); hx.moveTo(c + Math.cos(a) * R(238), c + Math.sin(a) * R(238)); hx.lineTo(c + Math.cos(a) * R(238 - l), c + Math.sin(a) * R(238 - l));
+    hx.strokeStyle = i % 10 ? "rgba(255,255,255,.12)" : "rgba(250,199,117,.45)"; hx.lineWidth = R(1); hx.stroke(); }
+  for (let k = 0; k < 3; k++) arc(212, -t * .4 + k * 2.09, -t * .4 + k * 2.09 + 1.2, "rgba(250,199,117,.35)", 1.2);
+  arc(196, t * .25, t * .25 + 4.2, "rgba(255,255,255,.10)", 1);
+  arc(250, -t * .12 + 1, -t * .12 + 1.6, "rgba(156,200,240,.35)", 1);
+}
+function bubble(t) {
+  const b = $("Dbub");
+  const s = t < .6 ? "" : t < 3 ? `Ninety-nine percent. Almost full.` : t < 4.2 ? `Sending a unit.`
+    : t < 7.4 ? `<h5>UNIT 4 REQUESTS PERMISSION</h5>Read a web page<div class="d">WebFetch https://bitchord.app/releases</div><div class="btns"><span>Deny</span><span class="y">Allow once</span><span>Always allow</span></div>`
+    : t < 8.6 ? `<span class="unit">Unit 4. Complete.</span>` : "";
+  if (b.dataset.s !== s) { b.innerHTML = s; b.dataset.s = s; } b.classList.toggle("on", !!s);
+  D.approval = t >= 4.2 && t < 7.4; D.units = t >= 3 && t < 8.6 ? [{ id: 4, status: D.approval ? "needs" : t < 7.4 ? "running" : "done" }] : []; D.state = t < 3 && t > .6 ? "speak" : "listen";
+}
+B.state = "speak"; C.state = "listen";
+(function frame(ms) { requestAnimationFrame(frame); const s = ms / 1000, t = s % LOOP;
+  units(A, t); log($("Alog"), t); rings(s); bubble(t);
+  for (const o of [A, B, C, D]) o.draw(s); })(0);
+</script></body></html>

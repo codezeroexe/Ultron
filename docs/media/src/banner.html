@@ -1,29 +1,50 @@
 <!doctype html>
-<!-- Source for docs/media/banner.gif. Captured with a headless browser; uses the app's real orb (orb.js). -->
+<!-- Source for docs/media/banner.webp (direction A from banner-options.html, with D's font and text).
+     Uses the app's real orb. Open it to watch live; the export script calls renderAt(t) frame by frame. -->
 <html><head><meta charset="utf-8"><title>Ultron banner</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&family=Michroma&family=Unbounded:wght@300&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;background:#0a0a0b;overflow:hidden}
-.b{position:relative;width:1200px;height:400px;
-  background:radial-gradient(circle at 24% 50%,rgba(250,199,117,.10),transparent 38%),radial-gradient(circle at 85% 20%,rgba(156,200,240,.07),transparent 40%),#0a0a0b;
-  font-family:"SF Mono",ui-monospace,Menlo,monospace;color:#f2efe9}
-canvas{position:absolute;left:40px;top:0;width:400px;height:400px}
-.t{position:absolute;left:470px;top:108px}
-h1{margin:0;font-size:92px;font-weight:300;letter-spacing:.32em}
-p{margin:14px 0 0;font-size:21px;color:#c9c3b8;letter-spacing:.02em;font-weight:300}
-.tags{margin-top:26px;display:flex;gap:10px}
-.tags span{font-size:14px;color:#8f8a82;border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:6px 14px}
-.tags span b{color:#FAC775;font-weight:400}
+:root{--ink:#f2efe9;--soft:#c9c3b8;--dim:#7d7870}
+html,body{margin:0;background:#050506;overflow:hidden}
+.b{position:relative;width:1200px;height:400px;overflow:hidden;color:var(--ink);
+  background:radial-gradient(circle at 75% 50%,rgba(240,110,90,.10),transparent 42%),#050506}
+canvas{position:absolute}
+.corner{position:absolute;font:400 10.5px "JetBrains Mono";letter-spacing:.22em;color:var(--dim)}
+.mark{position:absolute;left:72px;top:92px;font:400 92px "Michroma";letter-spacing:.12em;line-height:1}
+.tag{position:absolute;left:76px;top:212px;font:300 21.5px "Unbounded";letter-spacing:.01em;color:var(--ink)}
+.desc{position:absolute;left:77px;top:266px;width:560px;font:300 15px/1.75 "JetBrains Mono";color:var(--soft)}
 </style></head><body><div class="b">
-<canvas id="orb"></canvas>
-<div class="t"><h1>ULTRON</h1>
-<p>A voice assistant that lives on your Mac<br>and sends a legion of AI units to do the work.</p>
-<div class="tags"><span>talks <b>locally</b></span><span>works with <b>Claude</b></span><span>asks before <b>anything risky</b></span></div></div>
+  <canvas id="hud" style="left:640px;top:-60px;width:520px;height:520px"></canvas>
+  <canvas id="orb" style="left:690px;top:-10px;width:420px;height:420px"></canvas>
+  <div class="corner" style="left:78px;top:40px">ULTRON — 0.7.2 ALPHA</div>
+  <div class="corner" style="right:34px;bottom:30px">MACOS · APPLE SILICON</div>
+  <div class="mark">ULTRON</div>
+  <div class="tag">The voice on your Mac that commands a legion.</div>
+  <div class="desc">Talk to your Mac. It answers in a second, sends AI units to do the work, and asks before anything risky.</div>
 </div>
 <script src="../../../talker/server/ui/orb.js"></script>
 <script>
-const cv = document.getElementById("orb"), dpr = devicePixelRatio || 1;
-cv.width = cv.height = 400 * dpr;
-const orb = new Orb(cv, .3); orb.detail = 1; orb.state = "speak";
-orb.units = [{ id: 1, status: "running" }, { id: 2, status: "running" }];
-(function frame(ms) { requestAnimationFrame(frame); orb.draw(ms / 1000); })(0);
+const dpr = devicePixelRatio || 1, $ = id => document.getElementById(id);
+const cv = $("orb"); cv.width = cv.height = 420 * dpr;
+const orb = new Orb(cv, .3); orb.detail = 1;
+const hud = $("hud"); hud.width = hud.height = 520 * dpr; const hx = hud.getContext("2d");
+const LOOP = 8;  // a unit goes out, works, comes back
+function story(t) {
+  orb.units = t < 1.2 ? [] : t < 5 ? [{ id: 4, status: "running" }] : t < 6.6 ? [{ id: 4, status: "done" }] : [];
+  orb.state = t > .9 && t < 2 || t > 5.2 && t < 6.6 ? "speak" : "listen";
+}
+function rings(t) {
+  const W = hud.width, c = W / 2, R = r => r * dpr; hx.clearRect(0, 0, W, W); hx.lineCap = "round";
+  const arc = (r, a0, a1, col, w) => { hx.beginPath(); hx.arc(c, c, R(r), a0, a1); hx.strokeStyle = col; hx.lineWidth = R(w); hx.stroke(); };
+  const turn = 6.283 / LOOP;  // every ring turns a whole number of times per loop, so the loop is seamless
+  for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283 + t * turn / 10, l = i % 10 ? 4 : 10;
+    hx.beginPath(); hx.moveTo(c + Math.cos(a) * R(238), c + Math.sin(a) * R(238)); hx.lineTo(c + Math.cos(a) * R(238 - l), c + Math.sin(a) * R(238 - l));
+    hx.strokeStyle = i % 10 ? "rgba(255,255,255,.12)" : "rgba(250,199,117,.45)"; hx.lineWidth = R(1); hx.stroke(); }
+  for (let k = 0; k < 3; k++) arc(212, -t * turn / 3 + k * 2.09, -t * turn / 3 + k * 2.09 + 1.2, "rgba(250,199,117,.35)", 1.2);
+  arc(196, t * turn / 4, t * turn / 4 + 4.2, "rgba(255,255,255,.10)", 1);
+  arc(250, -t * turn / 8 + 1, -t * turn / 8 + 1.6, "rgba(156,200,240,.35)", 1);
+}
+function renderAt(s) { const t = s % LOOP; story(t); rings(t); orb.draw(s); }
+window.renderAt = renderAt;
+if (!location.hash.includes("export")) (function frame(ms) { requestAnimationFrame(frame); renderAt(ms / 1000); })(0);
 </script></body></html>

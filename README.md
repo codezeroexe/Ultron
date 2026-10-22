@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/banner.gif" alt="Ultron: a voice assistant that lives on your Mac and sends a legion of AI units to do the work" width="100%">
+  <img src="docs/media/banner.webp" alt="Ultron: a voice assistant that lives on your Mac and sends a legion of AI units to do the work" width="100%">
 </p>
 
 <p align="center">
