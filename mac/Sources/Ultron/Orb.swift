@@ -46,6 +46,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     /// Our own dark tint over the glass. The glass's tintColor only shows while the window has keyboard focus,
     /// so the orb flipped between dark and light; this layer looks the same either way.
     private let dim = NSView()
+    /// A frosted layer under the glass: Liquid Glass alone blurs the desktop only lightly.
+    private let frost = NSVisualEffectView()
     private let drag = ClickView()
     private let close = NSButton()
     private let quit = NSButton()
@@ -81,10 +83,15 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.contentView = container
         glass.cornerRadius = Self.orbSize.width / 2
         dim.wantsLayer = true
-        dim.layer?.backgroundColor = NSColor(calibratedWhite: 0.06, alpha: 0.38).cgColor
+        dim.layer?.backgroundColor = NSColor(calibratedWhite: 0.05, alpha: 0.48).cgColor
+        frost.material = .hudWindow
+        frost.blendingMode = .behindWindow
+        frost.state = .active  // same look focused or not
+        frost.wantsLayer = true
+        frost.layer?.masksToBounds = true
         web.wantsLayer = true
         web.layer?.masksToBounds = true
-        for v in [glass, dim, web, drag] as [NSView] { container.addSubview(v) }
+        for v in [frost, glass, dim, web, drag] as [NSView] { container.addSubview(v) }
 
         // Close button for full mode (top left, like a window's close button): shrinks back to the orb.
         close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")
@@ -154,10 +161,11 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private func settle(_ frame: NSRect) {
         panel.setFrame(frame, display: true)
         let b = container.bounds
-        for v in [glass, dim, web, drag] as [NSView] { v.frame = b }
+        for v in [frost, glass, dim, web, drag] as [NSView] { v.frame = b }
         let r = full ? 18 : Self.orbSize.width / 2
         glass.cornerRadius = r
         dim.layer?.cornerRadius = r
+        frost.layer?.cornerRadius = r
         web.layer?.cornerRadius = r
         close.setFrameOrigin(NSPoint(x: 18, y: b.height - 40))
         quit.setFrameOrigin(NSPoint(x: 46, y: b.height - 40))
@@ -184,6 +192,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         let local = { (r: NSRect) in r.offsetBy(dx: -screen.minX, dy: -screen.minY) }
         glass.frame = local(from)
         dim.frame = glass.frame
+        frost.frame = glass.frame
         web.alphaValue = 1
         let dur = f ? 0.46 : 0.38
         let o = orbFrame()  // the corner bubble in page pixels (top-left origin)
@@ -211,6 +220,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         glass.cornerRadius = mix(m.r0, m.r1)
         dim.frame = glass.frame
         dim.layer?.cornerRadius = glass.cornerRadius
+        frost.frame = glass.frame
+        frost.layer?.cornerRadius = glass.cornerRadius
         guard t >= 1 else { return }
         morph = nil
         link?.invalidate()
