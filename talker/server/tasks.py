@@ -57,7 +57,8 @@ class TaskRunner:
         model, turns, limit, agents = TIERS[tier]
         base = {"type": "task", "id": tid, "brief": brief, "tier": tier, "name": f"{tier.title()} {tid}", "model": model}
         await self.on_event({**base, "status": "running", "step": "starting"})
-        env = {**os.environ, "ULTRON_OUT": "stream-json", "ULTRON_MODEL": model, "ULTRON_TURNS": str(turns)}
+        env = {**os.environ, "ULTRON_OUT": "stream-json", "ULTRON_MODEL": model, "ULTRON_TURNS": str(turns),
+               "ULTRON_UNIT": base["name"]}  # the Strings dialog names the unit asking
         if not agents:
             env["ULTRON_NO_AGENTS"] = "1"
         proc = await asyncio.create_subprocess_exec(

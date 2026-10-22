@@ -44,10 +44,25 @@ _ENV = butter(2, 8, "lowpass", fs=SR, output="sos")
 
 # Mood tag at the start of a reply: speed only (delivery is monotone). A sentence without a tag keeps the
 # previous mood (Pipecat sends one sentence at a time), so speed only shifts between replies.
-MOODS = {"calm": 1.0, "slow": 1.0, "cold": 1.0, "amused": 1.0, "quick": 1.0}  # no emotion: tags parse, delivery never changes
+MOODS = {"calm": 1.0, "slow": 1.0, "cold": 1.0, "amused": 1.0, "quick": 1.0, "unit": 1.0}  # no emotion: tags parse, delivery never changes
 TAG = re.compile(r"\[(\w+)\]\s*")
 RANGE = 0.85  # pitch movement slightly under natural
 SENT = re.compile(r"(?<=[.!?])\s+(?=\S)")
+
+
+# [unit] voice: thinner and more robotic than Ultron's (same engine). Higher pitch in the model, flatter
+# pitch movement, bass cut, ring-modulation mixed in. Per line only: it never becomes the remembered mood.
+UNIT_ST = 4.0  # pitch up, semitones
+UNIT_RANGE = 0.55  # flatter pitch movement
+UNIT_RING_HZ, UNIT_RING = 70.0, 0.4  # ring-mod carrier and wet level (kept low so words stay clear)
+_UNIT_HP = butter(2, 350, "highpass", fs=SR, output="sos")
+
+
+def unit_voice(x):
+    """Post-process for the unit voice: thin it, then ring-modulate a share of it."""
+    x = sosfilt(_UNIT_HP, x)
+    ring = x * np.sin(2 * np.pi * UNIT_RING_HZ * np.arange(len(x)) / SR)
+    return ((1 - UNIT_RING) * x + UNIT_RING * ring).astype(np.float32)
 
 
 def parse_mood(text, current="calm"):
@@ -146,21 +161,30 @@ class Worker:
             if not self.model:
                 return {"error": "Not initialized"}
             
-            text, self.mood = parse_mood(text, self.mood)
-            speed = MOODS[self.mood]
+            tag = TAG.match(text.strip())
+            unit = bool(tag) and tag.group(1).lower() == "unit"  # this line only
+            text, mood = parse_mood(text, self.mood)
+            if not unit:
+                self.mood = mood
+            speed = MOODS[mood]
+            style = {"range": UNIT_RANGE, "shift_st": UNIT_ST} if unit else {"range": RANGE, "shift_st": DEPTH_ST}
             sentences = [t for t in SENT.split(text) if re.search(r"\w", t)]
             if not sentences:
                 return {"error": "No audio"}
             gap = np.zeros(int(SR * max(0.0, GAP_SECS - (TAIL_SECS if ROOM else 0))), dtype=np.float32)  # tail rings inside the gap
             parts = []  # gap goes after each sentence, so Pipecat chunks and in-chunk sentences space alike
             for i, sent in enumerate(sentences):
-                audio = prosody.speak(self.model, self.pipe, self.pack, sent, speed, {"range": RANGE, "shift_st": DEPTH_ST})
+                audio = prosody.speak(self.model, self.pipe, self.pack, sent, speed, style)
                 if audio is None:  # prosody could not plan it: plain Kokoro. Voice prefix is the language code: "b" British.
                     audio = np.concatenate([np.array(r.audio, copy=True).reshape(-1) for r in
                                             self.model.generate(text=sent, voice=self.voice, speed=speed, lang_code=self.voice[0])] or [np.zeros(0)])
                 if not audio.size or np.max(np.abs(audio)) < 1e-6:
                     continue
-                parts += [shape(trim(audio)), gap]
+                audio = trim(audio)
+                if unit:  # no room tail; short gap so the summary follows right behind
+                    parts += [shape(unit_voice(audio), robot=0.1, room=0), np.zeros(int(SR * 0.2), np.float32)]
+                else:
+                    parts += [shape(audio), gap]
             if not parts:
                 return {"error": "No audio"}
             audio_int16 = (np.concatenate(parts) * 32767).astype(np.int16)

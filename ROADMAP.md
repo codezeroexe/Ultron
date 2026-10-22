@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.6.5-alpha
+## Where we are now: 0.7-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -189,7 +189,18 @@ From the user's second try: quick actions missed normal phrasing, and Ultron cla
 - Test hook: distributed notification `dev.ultron.mode` with "full", "orb", "show" or "hide" (used for the measurements).
 - The certificate also had to be trusted for code signing (the user ran `security add-trusted-cert`): with an untrusted certificate macOS still asked for the mic after every rebuild. Confirmed by the user: no mic prompt after a rebuild.
 
-### 0.7-alpha: The Legion
+### 0.7-alpha: The Legion — built 2026-10-22, waiting for the user's live verdict
+Plan and split: `plans/0.7-Legion.md`. Built:
+- Orb: an amber continent and a satellite per running unit; blue-white when it needs approval; done flashes and melts into the core; failed goes grey and tears off. Idle shrinks to 85%, asleep is grey, disconnected freezes grey, the orb assembles when ⌥ Space brings it up. Mini orb shows at most 3 units. Mock: `ui/mock-legion.html`.
+- LEGION card: unit names, "en route / awaiting authorization / complete / stood down / lost", steps as unit chatter.
+- Radio chirps (made in the page, no files): unit out, unit back, unit lost, summon.
+- Unit voice: a thinner robotic "Unit 7. Complete." before Ultron's summary (same Kokoro, pitch up, flatter, thinned, light ring modulation). It stays out of the talker's memory.
+- Persona: unit talk in about one reply in three; two jobs in one request send two units at once; reports skip "Unit N is back" since the unit voice said it. "Two units out" without markers is caught like other fake dispatches.
+- Strings dialog: "Unit 7 requests permission to run ...", a denial is "Unit 7 stood down"; bypass suite still 32/32.
+- Menu-bar ring shows the number of units out.
+- Live check (spoken request, two jobs): two units went out at once, both came back with their callout and a short summary.
+- Not yet: the user's own live session and verdict on the feel; an approval and a denial in a live run.
+
 Goal: Ultron feels like it commands an army of AI units instead of doing the work itself.
 
 Work:
@@ -304,3 +315,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.6.4.1-alpha: ⌥ Space summons and dismisses the orb, ⌥ ⇧ Space for the full view, glass tint no longer flips between dark and light.
 - 2026-10-22: Wake word dropped at the user's request: ⌥ Space stays the only way to talk to Ultron. Legion is now 0.7-alpha, the two-week test 0.8-beta.
 - 2026-10-22: 0.6.5-alpha: orb CPU measured (hidden ~5%, corner ~28%, full ~50%), builds signed with a stable local identity so the mic permission survives rebuilds.
+\n- 2026-10-22: 0.7-alpha built: Legion visuals on the orb, LEGION card, chirps, unit voice, parallel dispatch, unit names in the Strings dialog, unit count in the menu bar.\n

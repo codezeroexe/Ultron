@@ -24,7 +24,8 @@ NO = re.compile(r"\b(no|nope|don'?t|do not|not|stop|cancel|wait|never)\b", re.I)
 
 # The talker sometimes says it is sending a unit without writing the [task: ...] marker, so nothing is sent.
 # A reply that claims a delegation but has no marker starts the task anyway.
-CLAIM = re.compile(r"\b(send(ing)?( out)? (a|the|another|my|some) (unit|squad|legion)|sending (it|them|units?)|dispatch\w*|"
+CLAIM = re.compile(r"\b(send(ing)?( out)? (a|the|another|my|some|two|three) (units?|squads?|legion)|sending (it|them|units?)|"
+                   r"(a|one|two|three) units? (are |is )?out|units? (are |is )?out|dispatch\w*|"
                    r"deploy\w*|delegat\w*|on it|give it a (moment|second|minute)|"
                    r"i'?ll (check|look|find|get|see)|checking|looking into)\b", re.I)
 # Whole-utterance phrases that put Ultron to sleep: the mic mutes until the user wakes it (space or a click).
@@ -303,6 +304,16 @@ class TaskMarker(FrameProcessor):
             waited += 0.1
         return waited
 
+    @staticmethod
+    def _callout(event):
+        """Two-word unit callout, spoken in the [unit] voice before the summary."""
+        name = event.get("name") or "Unit"
+        if event["status"] == "needs":
+            return f"{name}. Requesting authorization."
+        if event["status"] == "failed":
+            return f"{name}. {'Stood down' if 'denied' in str(event.get('result', '')).lower() else 'Lost'}."
+        return f"{name}. Complete."
+
     async def _report(self, event, tries=5, timeout=15):
         """Have the talker announce the result in a quiet moment. Room noise or the user cutting in can interrupt
         the run before a word is spoken; the report is still in the context then, so just run the LLM again."""
@@ -313,7 +324,12 @@ class TaskMarker(FrameProcessor):
                         f"(bot={self.bot_speaking} user={self.user_speaking})")
             self.spoke.clear()
             self.cut.clear()
-            await self.queue([LLMMessagesAppendFrame(messages, run_llm=True)])
+            frames = [LLMMessagesAppendFrame(messages, run_llm=True)]
+            if attempt == 0:
+                # Callout first: TTS starts on it while the LLM streams the summary. Its TTSTextFrame reaches the
+                # assistant aggregator before any LLM response starts, so it is dropped and never enters the context.
+                frames.insert(0, TTSSpeakFrame("[unit] " + self._callout(event)))
+            await self.queue(frames)
             messages = []  # already in the context; a retry only re-runs the LLM
             waiters = [asyncio.ensure_future(e.wait()) for e in (self.spoke, self.cut)]
             await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
@@ -343,7 +359,11 @@ if __name__ == "__main__":  # self-check for the marker filter
         tm, sent = TaskMarker(), []
 
         async def queue(frames):
-            sent.append(frames[0])
+            sent.append(frames[-1])
+            if len(sent) == 1:
+                assert isinstance(frames[0], TTSSpeakFrame) and frames[0].text == "[unit] Unit 1. Complete." and len(frames) == 2
+            else:
+                assert len(frames) == 1  # no callout on retries
             if len(sent) == 1:  # first run: a user cuts in before anything is spoken
                 tm.user_speaking = True
                 tm.cut.set()
@@ -352,11 +372,14 @@ if __name__ == "__main__":  # self-check for the marker filter
                 tm.spoke.set()
 
         tm.queue = queue
-        await tm._report({"id": 1, "status": "done", "result": "x"})
+        await tm._report({"id": 1, "status": "done", "name": "Unit 1", "result": "x"})
         assert len(sent) == 2, len(sent)
         assert sent[0].messages and not sent[1].messages and sent[1].run_llm  # retry doesn't duplicate the report
 
     asyncio.run(report_check())
+    assert TaskMarker._callout({"name": "Squad 3", "status": "failed", "result": "Denied by the gate"}) == "Squad 3. Stood down."
+    assert TaskMarker._callout({"name": "Unit 7", "status": "failed", "result": "boom"}) == "Unit 7. Lost."
+    assert TaskMarker._callout({"name": "Legion 1", "status": "needs"}) == "Legion 1. Requesting authorization."
 
     # Approval guard: [approve: N] only runs a parked task when the user's own last words are a clear yes.
     for said, ok in [("yes", True), ("Yeah, go ahead.", True), ("authorize it", True), ("no", False),

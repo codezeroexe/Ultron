@@ -45,7 +45,7 @@ html.shell:not(.orb) .hd{left:calc(2.4vw + 64px)} /* room for the app's close an
 <div class="tr"><span id="clock"></span><br>space · mute</div>
 <canvas id="big" width="900" height="900"></canvas><canvas id="morph"></canvas>
 <div class="talk"><div class="you" id="you"></div><div class="line" id="line"></div></div>
-<div class="card" style="top:9vh"><h4>TASKS</h4><div id="tasks"><div class="empty">Nothing running.</div></div></div>
+<div class="card" style="top:9vh"><h4>LEGION</h4><div id="tasks"><div class="empty">No units out.</div></div></div>
 <div class="card str" style="top:58vh"><h4>STRINGS</h4><div id="strings"><div class="empty">No decisions yet.</div></div></div>
 <div class="mic" id="mic"></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
@@ -58,6 +58,7 @@ const orbLook = m => { orb.detail = m === "orb" ? 0 : 1; orb.S = m === "orb" ? .
 const SHELL = document.documentElement.classList.contains("shell");
 orbLook(SHELL ? "orb" : "full");
 let mood = "calm", state = "idle", muted = SHELL, micTrack = null, micStream = null, dc = null, mode = SHELL ? "orb" : "full", connected = false, conn = null, retryT = 0;
+orb.disconnected = SHELL && !connected;  // grey and frozen until the app is connected
 const setHd = () => $("hd").textContent = `${mood} · ${SHELL && !connected ? "connecting…" : muted ? "asleep · space to wake" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle"}`;
 let thinkTimer = 0;
 const awaiting = () => Object.values(tasks).some(t => t.status === "needs" && Date.now() - t.at < 120e3);  // parked server-side for 120 s
@@ -82,7 +83,7 @@ async function micOn() {
   if (conn) { conn.tx.sender.replaceTrack(micTrack); conn.ac.createMediaStreamSource(micStream).connect(conn.micAn); }
 }
 function micOff() { micTrack?.stop(); micTrack = micStream = null; conn?.tx.sender.replaceTrack(null); }
-function setMic(on) { muted = !on; if (SHELL) (on ? micOn().catch(() => {}) : micOff()); else if (micTrack) micTrack.enabled = on; setHd(); report(); }
+function setMic(on) { muted = !on; if (on) orb.muted = false; /* mic on: awake again */ if (SHELL) (on ? micOn().catch(() => {}) : micOff()); else if (micTrack) micTrack.enabled = on; setHd(); report(); }
 function setMode(m) { mode = m === "full" ? "full" : "orb"; morph = null; orbLook(mode);
   const h = document.documentElement.classList; h.toggle("orb", mode === "orb"); h.remove("morphing"); fit(); report(); }
 // The app's grow/shrink: the app morphs its glass while this page, kept at full-screen size, draws the orb moving
@@ -113,7 +114,7 @@ function morphEase(t) { const [x1, y1, x2, y2] = [.32, .72, 0, 1], bez = (u, a, 
 // Shrinking ends when the app makes the page small again: switch to the corner look before that frame paints.
 addEventListener("resize", () => { if (morph && !morph.full && innerWidth < 300) setMode("orb"); });
 let hidden = SHELL;  // orb window away: skip drawing. The app starts it hidden (⌥ Space summons it) and keeps the page running.
-window.ultron = { setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { hidden = !v; }, state: () => ({ ...snap(), mode, hidden }) };
+window.ultron = { setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { if (v && hidden) { orb.summon(); chirp("summon"); } hidden = !v; } /* window comes up: assemble + chirp */, state: () => ({ ...snap(), mode, hidden }) };
 // orb canvas backing size follows its CSS size x devicePixelRatio (shell only; the browser keeps 900)
 function fit() { if (!SHELL) return; const s = Math.min(1100, Math.round($("big").clientWidth * devicePixelRatio)); if (s > 0 && s !== $("big").width) { $("big").width = $("big").height = s; orb.resize(); } }
 let fitT = 0;  // resize the canvas once the window settles, not on every frame of the app's transition
@@ -122,28 +123,62 @@ const fmt = s => s.replace(/\[(\w+)\]\s*/g, "").replace(/\*([^*]+)\*/g, "<i>$1</
 const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 setInterval(() => $("clock").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + now(), 1000);
 
-// ---- tasks card (from server messages) ----
+// ---- radio chirps: tiny WebAudio tones made in code, no files. Any failure (audio blocked) is ignored ----
+let actx = null;
+function chirp(kind) { try {
+  actx ||= new (window.AudioContext || window.webkitAudioContext)(); actx.resume?.().catch(() => {});
+  const t0 = actx.currentTime, master = actx.createGain(); master.gain.value = .06; master.connect(actx.destination);
+  const tone = (at, f0, f1, dur, type = "sine", peak = 1) => {  // one blip: pitch slides f0 -> f1, fast attack, short decay
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(peak, at + .01); g.gain.linearRampToValueAtTime(0, at + dur);
+    o.connect(g).connect(master); o.start(at); o.stop(at + dur + .02); };
+  if (kind === "out") { tone(t0, 660, 990, .07); tone(t0 + .09, 880, 1320, .07); }      // unit leaves: two rising blips
+  else if (kind === "back") { tone(t0, 1320, 660, .07); tone(t0 + .09, 990, 440, .07); } // unit back: two falling blips
+  else if (kind === "lost") tone(t0, 180, 120, .18, "sawtooth", .5);                    // unit lost: one low buzz
+  else if (kind === "summon") tone(t0, 300, 1200, .22);                                 // window up: soft rising sweep
+} catch {} }
+
+// ---- orb units: the LEGION rows as the orb's satellites ----
+let unitT = 0;
+function syncUnits() {
+  clearTimeout(unitT);
+  const now = Date.now(), keep = []; let next = 1e9;
+  for (const id of Object.keys(tasks)) { const t = tasks[id], s = t.status === "approved" ? "running" : t.status;
+    if (s === "running") keep.push({ id, status: s });
+    else if (s === "needs" && now - t.at < 120e3) keep.push({ id, status: s });   // expired requests drop off
+    else if ((s === "done" || s === "failed") && now - t.changed < 1500) { keep.push({ id, status: s }); next = Math.min(next, t.changed + 1500 - now); } }
+  orb.units = keep;
+  if (next < 1e9) unitT = setTimeout(syncUnits, next + 5);  // drop the done/failed unit after 1.5 s even with no new event
+}
+
+// ---- LEGION card (from server messages) ----
 const tasks = {};
 function drawTasks() {
+  syncUnits();
   const ids = Object.keys(tasks).sort((a, b) => b - a).slice(0, 4);
-  $("tasks").innerHTML = ids.length ? ids.map(id => { const t = tasks[id];
+  $("tasks").innerHTML = ids.length ? ids.map(id => { const t = tasks[id], name = esc(t.name || "Unit");
     const col = t.status === "running" ? "var(--amber)" : t.status === "done" ? "var(--green)" : t.status === "needs" || t.status === "approved" ? "#9CC8F0" : "#F09595";
-    const label = t.status === "running" ? "running" : t.status === "needs" ? (Date.now() - t.at < 120e3 ? "awaiting approval" : "not authorized") : t.status + " " + t.time;
-    const steps = t.status === "running" ? t.steps.slice(-3).map((s, i, a) => `<div class="s ${i === a.length - 1 ? "now" : ""}">· ${esc(s)}</div>`).join("") : "";
+    const label = t.status === "running" ? "en route" : t.status === "needs" ? (Date.now() - t.at < 120e3 ? "awaiting authorization" : "not authorized") : t.status === "approved" ? "authorized" : t.status === "done" ? "complete" : /denied|deny|not allowed/i.test(t.result || "") ? "stood down" : "lost";
+    const steps = t.status === "running" ? t.steps.slice(-3).map((s, i, a) => `<div class="s ${i === a.length - 1 ? "now" : ""}">${name} › ${esc(s)}</div>`).join("") : "";  // unit chatter, newest last
     const res = t.result ? `<div class="r">${esc(t.result.slice(0, 140))}${t.result.length > 140 ? "…" : ""}</div>` : "";
-    const who = t.name ? `<div class="s">${esc(t.name)} · ${esc(String(t.model || "").replace(/^claude-/, ""))}</div>` : "";
-    return `<div class="task"><div class="t"><span>${esc(t.brief)}</span><span style="color:${col}">${label}</span></div>${who}${steps}${res}</div>`; }).join("")
-    : `<div class="empty">Nothing running.</div>`;
+    const who = t.tier || t.model ? `<div class="s">${esc(t.tier || "")}${t.tier && t.model ? " · " : ""}${esc(String(t.model || "").replace(/^claude-/, ""))}</div>` : "";  // small grey line
+    return `<div class="task"><div class="t"><span>${name} <span style="color:var(--soft)">${esc(t.brief)}</span></span><span style="color:${col}">${label}</span></div>${who}${steps}${res}</div>`; }).join("")
+    : `<div class="empty">No units out.</div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function onTask(e) {
-  const t = tasks[e.id] ||= { brief: e.brief, steps: [], status: "running" }, prev = t.status;
-  t.status = e.status; t.name = e.name; t.model = e.model;
+  const t = tasks[e.id] ||= { brief: e.brief, steps: [], status: "running", changed: Date.now() }, prev = t.status;
+  t.status = e.status; t.name = e.name; t.model = e.model; t.tier = e.tier;
+  if (e.status !== prev) t.changed = Date.now();  // when the status last changed
+  if (e.status === "running" && !t.outed) { t.outed = true; chirp("out"); }  // first sight of a unit leaving
   if (e.status === "needs") { t.at = Date.now(); t.result = `Needs ${e.need === "squad" ? "a squad" : "the full Legion"}: ${e.reason}`; t.time = now(); setTimeout(() => { drawTasks(); report(); }, 121e3); }
   if (e.step && e.step !== "starting") t.steps.push(e.step);
   if (e.result) { t.result = e.result; t.time = now(); }
   drawTasks(); setState(state === "task" ? "listen" : state);
   if (e.status !== prev) {
+    if (e.status === "done") chirp("back");  // unit back
+    if (e.status === "failed") chirp("lost");  // unit lost
     if (e.status === "done" || e.status === "failed") post({ type: "taskDone", name: e.name, status: e.status, result: e.result });
     else if (e.status === "needs") post({ type: "attention", name: e.name, reason: e.reason });
   }
@@ -214,7 +249,7 @@ function onMessage(m) {
       else if (d.type === "task") onTask(d);
       else if (d.type === "caption") caps.push(d.text, d.dur, clk());
       else if (d.type === "expand" || d.type === "collapse") post({ type: d.type });
-      else if (d.type === "sleep") { setMic(false); setState("idle"); }  // "shut down" etc: space wakes him
+      else if (d.type === "sleep") { setMic(false); setState("idle"); orb.muted = true; }  // "shut down" etc: space wakes him, orb goes grey
       break;
   }
 }
@@ -222,7 +257,7 @@ function onMessage(m) {
 // ---- connect: plain WebRTC to Pipecat's SmallWebRTC endpoint ----
 function drop() {  // tear down the current connection (idempotent); mic stream and mute state stay
   const c = conn; if (!c) return; conn = null; clearInterval(c.ping); c.pc.close(); c.ac.close().catch(() => {}); c.player.srcObject = null;
-  connected = false; dc = null; caps.interrupt(); setState("idle");
+  connected = false; orb.disconnected = SHELL; dc = null; caps.interrupt(); setState("idle");
 }
 function retry() { drop(); if (SHELL && !retryT) retryT = setTimeout(() => { retryT = 0; start(); }, 2000); }
 const start = () => wake().catch(err => { if (SHELL) retry(); else $("hd").textContent = "couldn't connect: " + err.message; });
@@ -244,7 +279,7 @@ async function wake() {
   dc.onopen = () => {
     dc.send(JSON.stringify({ label: "rtvi-ai", type: "client-ready", id: crypto.randomUUID(), data: { version: "1.0.0", about: { library: "ultron-presence", library_version: "1" } } }));
     c.ping = setInterval(() => dc.readyState === "open" && dc.send("ping: " + Date.now()), 1000);
-    connected = true; setState("listen");
+    connected = true; orb.disconnected = false; setState("listen");
   };
   dc.onmessage = e => { try { onMessage(JSON.parse(e.data)); } catch {} };
   pc.onconnectionstatechange = () => { if (conn === c && ["failed", "closed", "disconnected"].includes(pc.connectionState)) {

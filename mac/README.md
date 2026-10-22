@@ -33,4 +33,4 @@ Log: `~/Library/Logs/Ultron/backend.log`. Quit stops the backend.
 - **Start / Stop Ultron**: manage the backend (disabled when attached).
 - **Open log**, **Start at login**, **Quit**.
 
-Icon: hollow ring idle, filled listening, amber dot task running, blue dot awaiting approval, slashed stopped.
+Icon: hollow ring idle, filled listening, the number of units out inside the ring, blue dot awaiting approval, slashed stopped.

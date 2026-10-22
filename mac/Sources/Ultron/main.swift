@@ -114,7 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func refreshIcon() {
         let b = backend.status, p = orb.page
         let stopped = b == .stopped || b == .failed
-        let dot: NSColor? = p.awaiting > 0 ? .systemBlue : (p.running > 0 ? .systemOrange : nil)
+        let dot: NSColor? = p.awaiting > 0 ? .systemBlue : nil
+        let units = stopped ? 0 : p.running  // units out: their number sits inside the ring
         let filled = p.mic
         let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
             let ring = NSBezierPath(ovalIn: r.insetBy(dx: 3.5, dy: 3.5))
@@ -122,6 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSColor.labelColor.setStroke(); NSColor.labelColor.setFill()
             ring.stroke()
             if filled && !stopped { ring.fill() }
+            if units > 0 {
+                let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .bold),
+                    .foregroundColor: filled ? NSColor.windowBackgroundColor : NSColor.labelColor]
+                let str = NSAttributedString(string: units > 9 ? "9+" : "\(units)", attributes: attrs), sz = str.size()
+                str.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2))
+            }
             if stopped {
                 let s = NSBezierPath()
                 s.move(to: NSPoint(x: 3, y: 3)); s.line(to: NSPoint(x: 15, y: 15))
@@ -133,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return true
         }
         item.button?.image = img
-        item.button?.toolTip = stopped ? "Ultron stopped" : "Ultron"
+        item.button?.toolTip = stopped ? "Ultron stopped" : units > 0 ? "Ultron: \(units) unit\(units == 1 ? "" : "s") out" : "Ultron"
     }
 }
 

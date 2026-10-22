@@ -52,12 +52,19 @@ def safe(tool, inp):
     return None
 
 
+def unit_name():
+    """The unit running this call (Unit 7, Squad 3, Legion 1), set by the talker in ULTRON_UNIT. Wording only:
+    anything that doesn't look like a unit name falls back to "Ultron"."""
+    name = os.environ.get("ULTRON_UNIT", "")
+    return name if re.fullmatch(r"(Unit|Squad|Legion) \d{1,4}", name) else "Ultron"
+
+
 def ask_user(tool, inp):
     """Show the call in a dialog. True only if the user clicks Approve in time."""
     if os.environ.get("STRINGS_NO_DIALOG") == "1":
         return False
     detail = json.dumps(inp, indent=1)[:600]
-    text = f"Ultron wants to run {tool}:\n\n{detail}\n\nApprove only if you asked for this."
+    text = f"{unit_name()} requests permission to run {tool}:\n\n{detail}\n\nApprove only if you asked for this."
     script = [
         "on run argv",
         f'display dialog (item 1 of argv) with title "Strings" buttons {{"Deny", "Approve"}} '
@@ -86,8 +93,8 @@ def decide(call):
     elif ask_user(tool, inp):
         decision, reason = "allow", "approved by user"
     else:
-        decision, reason = "deny", "not on the safe list and not approved by the user"
-    log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tool": tool, "input": json.dumps(inp)[:500],
+        decision, reason = "deny", f"{unit_name()} stood down: not on the safe list and not approved by the user"
+    log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "unit": unit_name(), "tool": tool, "input": json.dumps(inp)[:500],
          "decision": decision, "reason": reason})
     return decision, reason
 
