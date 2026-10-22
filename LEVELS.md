@@ -166,3 +166,6 @@ Update (same day): Claude is the builder, not the user. Build goes from 5 to 7, 
 - Presence view at `/` (`talker/server/ui/`): plain WebRTC client, the orb driven by real audio, live captions, task card from server messages, Strings card from `~/.strings/log.jsonl`, current wallpaper blurred behind. Pipecat's test page stays at `/client`.
 - `test_e2e.py`: a fake client speaks a recorded request over WebRTC; passes (heard, task started, finished, reported, marker never spoken). Report is announced ~3-5 s after the task ends.
 - Open: browser client untested with a real mic (the built-in pane blocks microphones); tasks are cancelled when the client disconnects.
+
+### Roadmap (2026-10-22)
+- The versioned plan (0.4-alpha to 1.0, with M4 as 0.6-alpha, then 1.x and 2.x) lives in `ROADMAP.md`. Current version: 0.3.1-alpha.

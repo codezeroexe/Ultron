@@ -19,64 +19,50 @@ import json
 import base64
 import traceback
 import numpy as np
-import librosa
 import prosody
 from scipy.signal import butter, lfilter, sosfilt
 
-# Ultron voice shaping: deeper, a doubled detuned layer, a faint metallic ring, low-end weight and a
-# short smooth tail. Generic "film AI" processing; the voice itself is the original Kokoro v1d blend.
-SPEED = 1.08  # user picked 1.08 (sample v6b)
-PITCH_STEPS = -1.8  # clip analysis: film delivery sits ~93 Hz, we were ~101 Hz
+# Clean, unprocessed voice: no pitch shift, reverb, doubling or saturation. Only a light presence lift
+# and a fixed loudness. Depth comes from the voice choice and a tiny in-model pitch drop (prosody.py).
 SR = 24000
-FX = {
-    "double": 0.28,  # level of the detuned, delayed second voice
-    "double_ms": 12.0,
-    "double_cents": 9.0,
-    "metal": 0.10,  # comb-filter ring
-    "metal_ms": 5.0,
-    "weight": 0.5,  # low-end boost below ~180 Hz
-    "tail": 0.07,  # smooth reverb level
-    "clarity": 0.25,  # consonant lift
-    "presence": 0.45,  # 1-4 kHz lift; clip had 4-6 dB more here, ours sounded muffled
-    "gain": 2.0,  # same level for every sentence; soft-limited, never normalised per sentence
-}
-TAIL_SECS = 0.18  # reverb that rings out past the last word, faded
-_LOW = butter(2, 180, "lowpass", fs=SR, output="sos")
-_HIGH = butter(2, 2500, "highpass", fs=SR, output="sos")
-_DARK = butter(2, [250, 3000], "bandpass", fs=SR, output="sos")  # reverb without boomy lows: lows smear words
-_ENV = butter(2, 8, "lowpass", fs=SR, output="sos")  # speech loudness envelope for reverb ducking
+PRESENCE = 0.15  # 1-4 kHz lift (fraction added); consonant clarity
+GAIN = 2.5  # fixed for every sentence (Kokoro peaks ~0.25)
+PEAK = 0.95  # only ever scales down, to stay clear of clipping
+DEPTH_ST = -0.7  # whole-voice pitch offset, in the model
+GAP_SECS = 0.55  # space after every sentence (reverb tail rings in the first TAIL_SECS, then true silence for caption sync)
 _PRESENCE = butter(2, [1000, 4000], "bandpass", fs=SR, output="sos")
 _FADE = int(SR * 0.005)
 
-# Mood tag at the start of a reply: speed, pitch offset (semitones), pause before (s), FX overrides.
-# A sentence without a tag keeps the previous mood (Pipecat sends one sentence at a time),
-# so delivery only shifts between replies, never mid-reply.
-MOODS = {
-    "calm": (SPEED, 0.0, 0.0, {}),
-    "slow": (SPEED * 0.88, -1.0, 0.2, {"tail": 0.08, "weight": 0.2, "presence": 0.7}),
-    "cold": (SPEED * 0.92, -1.8, 0.12, {"metal": 0.15, "double": 0.32, "tail": 0.04, "weight": 0.15, "presence": 0.7}),
-    "amused": (SPEED * 1.05, 1.2, 0.0, {"clarity": 0.4, "weight": 0.35}),
-    "quick": (SPEED * 1.1, 0.5, 0.0, {"tail": 0.04}),
-}
+# Light "machine" colour, kept low so words stay clear. Either can be 0.
+ROBOT = 0.2  # level of a detuned, slightly delayed double plus a faint metallic ring
+ROOM = 0.2  # level of a short reverb that ducks while words are spoken and rings in the gaps
+TAIL_SECS = 0.4  # reverb ring after the last word; counted inside the sentence gap
+DUCK = 0.4  # how much the reverb drops while words are spoken (0 = never, 1 = fully)
+DECAY = 0.8  # reverb comb feedback; higher rings longer
+_ROOM_BAND = butter(2, [300, 3500], "bandpass", fs=SR, output="sos")  # no boomy lows in the reverb
+_ENV = butter(2, 8, "lowpass", fs=SR, output="sos")
+
+# Mood tag at the start of a reply: speed only (delivery is monotone). A sentence without a tag keeps the
+# previous mood (Pipecat sends one sentence at a time), so speed only shifts between replies.
+MOODS = {"calm": 1.0, "slow": 1.0, "cold": 1.0, "amused": 1.0, "quick": 1.0}  # no emotion: tags parse, delivery never changes
 TAG = re.compile(r"\[(\w+)\]\s*")
-# Acting per mood (see prosody.py): how much pitch moves, how hard lean words hit, pause length.
-ACT = {
-    "calm": {"range": 1.25},
-    "slow": {"range": 1.15, "pause": 0.8, "end_len": 1.3},
-    "cold": {"range": 0.85, "emph_st": 2.5, "emph_len": 1.8, "pause": 0.7},
-    "amused": {"range": 1.5, "emph_st": 4.5},
-    "quick": {"range": 1.1, "emph_len": 1.3, "pause": 0.3},
-}
-# Film delivery leaves ~0.9 s between phrases. Untagged sentence = mid-reply, so add a beat before it.
-# Tagged (first) sentences get none, so time to first audio is unchanged.
-BEAT_SECS = 0.7
+RANGE = 0.85  # pitch movement slightly under natural
+SENT = re.compile(r"(?<=[.!?])\s+(?=\S)")
 
 
 def parse_mood(text, current="calm"):
     """Return (speakable text, mood name). Unknown or missing tag keeps `current`; tags are never spoken."""
     m = TAG.match(text.strip())
     mood = m.group(1).lower() if m and m.group(1).lower() in MOODS else current
-    return TAG.sub("", text).replace("_", " ").strip(), mood  # *word* kept: it marks the lean word for prosody
+    return TAG.sub("", text).replace("_", " ").replace("*", "").strip(), mood
+
+
+def trim(x, thr=0.01, keep=int(SR * 0.02)):
+    """Cut leading/trailing near-silence so the gap between sentences is exactly GAP_SECS."""
+    idx = np.flatnonzero(np.abs(x) > thr)
+    if not idx.size:
+        return x
+    return x[max(0, idx[0] - keep):idx[-1] + 1 + keep]
 
 
 def _comb(x, ms, g):
@@ -86,38 +72,40 @@ def _comb(x, ms, g):
     return lfilter([1.0], a, x)
 
 
-def _smooth_tail(x):
-    """Small Schroeder reverb: parallel combs then allpasses. Smoother than a noise impulse."""
-    wet = sum(_comb(x, ms, 0.72) for ms in (29.7, 37.1, 41.1, 43.7)) / 4
+def _room(x):
+    """Small Schroeder reverb (4 combs, 2 allpasses), band-limited."""
+    wet = sum(_comb(x, ms, DECAY) for ms in (29.7, 37.1, 41.1, 43.7)) / 4
     for ms, g in ((5.0, 0.7), (1.7, 0.7)):
         d = int(SR * ms / 1000)
         b = np.zeros(d + 1); b[0], b[d] = -g, 1.0
         a = np.zeros(d + 1); a[0], a[d] = 1.0, -g
         wet = lfilter(b, a, wet)
-    return sosfilt(_DARK, wet)
+    return sosfilt(_ROOM_BAND, wet)
 
 
-def shape(audio, extra_steps=0.0, fx=None):
-    f = {**FX, **(fx or {})}
-    x = librosa.effects.pitch_shift(audio.astype(np.float32), sr=SR, n_steps=PITCH_STEPS + extra_steps, res_type="soxr_vhq")
-    x = np.concatenate([x, np.zeros(int(SR * TAIL_SECS), dtype=x.dtype)])
-    # doubled voice: slightly detuned (resampled) and delayed
-    ratio = 2 ** (f["double_cents"] / 1200)
-    dbl = np.interp(np.arange(len(x)) * ratio, np.arange(len(x)), x, right=0.0)
-    d = int(SR * f["double_ms"] / 1000)
-    dbl = np.concatenate([np.zeros(d), dbl[:-d]])
-    y = x + f["double"] * dbl
-    y = y + f["metal"] * (_comb(y, f["metal_ms"], 0.6) - y)
-    y = y + f["weight"] * sosfilt(_LOW, y) + f["clarity"] * sosfilt(_HIGH, y) + f["presence"] * sosfilt(_PRESENCE, y)
-    # Ducked reverb: it drops while words are spoken and blooms in the gaps and after the last word,
-    # so stretched lean words and pauses keep their space without the words going muddy.
-    env = np.abs(sosfilt(_ENV, np.abs(x)))
-    duck = 1 - 0.8 * np.clip(env / (0.5 * env.max() + 1e-9), 0, 1)
-    y = y + f["tail"] * _smooth_tail(y) * 3 * duck
-    y[:_FADE] *= np.linspace(0, 1, _FADE)
-    tail = int(SR * TAIL_SECS)
-    y[-tail:] *= np.linspace(1, 0, tail)
-    return np.tanh(f["gain"] * y).astype(np.float32)
+def shape(audio, robot=None, room=None):
+    robot, room = ROBOT if robot is None else robot, ROOM if room is None else room
+    x = audio.astype(np.float32)
+    if room:
+        x = np.concatenate([x, np.zeros(int(SR * TAIL_SECS), np.float32)])
+    if robot:
+        r = 2 ** (8 / 1200)  # +8 cents
+        dbl = np.interp(np.arange(len(x)) * r, np.arange(len(x)), x, right=0.0)
+        d = int(SR * 0.010)
+        x = x + robot * np.concatenate([np.zeros(d), dbl[:-d]])
+        x = x + 0.4 * robot * (_comb(x, 5.0, 0.55) - x)
+    if room:
+        env = np.abs(sosfilt(_ENV, np.abs(x)))
+        duck = 1 - DUCK * np.clip(env / (0.5 * env.max() + 1e-9), 0, 1)
+        x = x + room * 3 * _room(x) * duck
+    y = x + PRESENCE * sosfilt(_PRESENCE, x)
+    y = y * GAIN
+    y *= min(1.0, PEAK / (np.abs(y).max() + 1e-9))
+    n = min(_FADE, len(y))
+    y[:n] *= np.linspace(0, 1, n)
+    t = int(SR * TAIL_SECS) if room else n
+    y[-t:] *= np.linspace(1, 0, t)
+    return y.astype(np.float32)
 
 
 # Add logging to worker
@@ -147,9 +135,8 @@ class Worker:
             self.pipe = self.model._get_pipeline(voice[0])
             self.pack = self.pipe.load_voice(voice)
             # Test generation to ensure everything works
-            warm = list(self.model.generate(text="test", voice=voice, speed=SPEED, lang_code=voice[0]))
-            shape(np.array(warm[0].audio))  # first pitch shift is slow; pay it at startup
-            prosody.speak(self.model, self.pipe, self.pack, "Ready... *now*.")  # warm the acting path too
+            warm = list(self.model.generate(text="test", voice=voice, speed=1.0, lang_code=voice[0]))
+            prosody.speak(self.model, self.pipe, self.pack, "Ready... now.")  # warm the prosody path too
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}
@@ -159,47 +146,25 @@ class Worker:
             if not self.model:
                 return {"error": "Not initialized"}
             
-            continuing = not TAG.match(text.strip())
             text, self.mood = parse_mood(text, self.mood)
-            speed, extra_steps, pause, fx = MOODS[self.mood]
-            if continuing:
-                pause = max(pause, BEAT_SECS)
-            if not text:
+            speed = MOODS[self.mood]
+            sentences = [t for t in SENT.split(text) if re.search(r"\w", t)]
+            if not sentences:
                 return {"error": "No audio"}
-            acted = prosody.speak(self.model, self.pipe, self.pack, text, speed, {**ACT[self.mood], "shift_st": extra_steps})
-            segments = [acted] if acted is not None else []
-            text = text.replace("*", "")
-            # Plain path if the acting layer could not plan the line. Kokoro voice prefix is the language code: "a" American, "b" British, ...
-            for result in ([] if segments else self.model.generate(text=text, voice=self.voice, speed=speed, lang_code=self.voice[0])):
-                # Convert MLX array to numpy immediately
-                audio_data = np.array(result.audio, copy=True)
-                print(f"Generated segment shape: {audio_data.shape}, min: {audio_data.min():.4f}, max: {audio_data.max():.4f}", file=sys.stderr)
-                segments.append(audio_data)
-            
-            if not segments:
+            gap = np.zeros(int(SR * max(0.0, GAP_SECS - (TAIL_SECS if ROOM else 0))), dtype=np.float32)  # tail rings inside the gap
+            parts = []  # gap goes after each sentence, so Pipecat chunks and in-chunk sentences space alike
+            for i, sent in enumerate(sentences):
+                audio = prosody.speak(self.model, self.pipe, self.pack, sent, speed, {"range": RANGE, "shift_st": DEPTH_ST})
+                if audio is None:  # prosody could not plan it: plain Kokoro. Voice prefix is the language code: "b" British.
+                    audio = np.concatenate([np.array(r.audio, copy=True).reshape(-1) for r in
+                                            self.model.generate(text=sent, voice=self.voice, speed=speed, lang_code=self.voice[0])] or [np.zeros(0)])
+                if not audio.size or np.max(np.abs(audio)) < 1e-6:
+                    continue
+                parts += [shape(trim(audio)), gap]
+            if not parts:
                 return {"error": "No audio"}
-                
-            # Concatenate all segments
-            if len(segments) == 1:
-                audio = segments[0]
-            else:
-                audio = np.concatenate(segments, axis=0)
-            
-            print(f"Final audio shape: {audio.shape}, min: {audio.min():.4f}, max: {audio.max():.4f}", file=sys.stderr)
-            
-            # Check if audio is silent
-            if np.max(np.abs(audio)) < 1e-6:
-                return {"error": "Generated audio is silent"}
-            
-            audio = shape(audio, 0.0 if acted is not None else extra_steps, fx)  # acted path already pitched the mood
-            if pause:
-                audio = np.concatenate([np.zeros(int(SR * pause), dtype=audio.dtype), audio])
-
-            # Convert to 16-bit PCM
-            audio_int16 = (audio * 32767).astype(np.int16)
-            audio_b64 = base64.b64encode(audio_int16.tobytes()).decode()
-            
-            return {"success": True, "audio": audio_b64}
+            audio_int16 = (np.concatenate(parts) * 32767).astype(np.int16)
+            return {"success": True, "audio": base64.b64encode(audio_int16.tobytes()).decode()}
         except Exception as e:
             import traceback
             return {"error": f"{str(e)}\n{traceback.format_exc()}"}

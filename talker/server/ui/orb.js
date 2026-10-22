@@ -9,16 +9,16 @@ function rot(p,ay,ax,az=0){let[a,b,c]=p;let c1=Math.cos(ay),s1=Math.sin(ay);[a,c
 class Orb{
   constructor(cv,scale){this.cv=cv;this.out=cv.getContext("2d");this.off=document.createElement("canvas");this.off.width=cv.width;this.off.height=cv.height;this.x=this.off.getContext("2d");this.lo=document.createElement("canvas");this.lo.width=this.lo.height=Math.round(cv.width/4);this.lx=this.lo.getContext("2d");this.S=scale;this.state="idle";this.mood="calm";this.env=0;this.envT=0;this.energy=.1;this.task=0;this.prog=0;this.sparks=[];
     this.sats=[0,1,2].map(i=>({tilt:[.9,-.6,.2][i],ph:i*2.09,sp:[1.1,.8,1.4][i],trail:[]}));this.streams=Array.from({length:50},()=>({a:Math.random()*6.283,r:Math.random(),s:.4+Math.random()*.8}))}
-  draw(t){const x=this.x,W=this.cv.width,H=this.cv.height,cx=W/2,cy=H/2,R=W*this.S,m=MOOD[this.mood],isT=this.state==="task",p=PAL;
-    const tgt=this.state==="speak"?1:this.state==="listen"?.45:isT?.6:.12;this.energy+=(tgt-this.energy)*.04;this.task+=((isT?1:0)-this.task)*.05;
-    if(this.ext!=null){this.env=this.state==="speak"?Math.min(1,this.ext*1.6):this.state==="listen"?Math.min(.4,this.ext):this.env*.9}else{this.envT-=1/60;if(this.envT<=0){this.envT=.07+Math.random()*.16;this.env=this.state==="speak"?.25+Math.random()*.75:this.state==="listen"?.08+Math.random()*.2:isT?.15:.03}}
+  draw(t){const k=Math.min(4,this.lt==null?1:(t-this.lt)*60);this.lt=t;const x=this.x,W=this.cv.width,H=this.cv.height,cx=W/2,cy=H/2,R=W*this.S,m=MOOD[this.mood],isT=this.state==="task",p=PAL;
+    const tgt=this.state==="speak"?1:this.state==="listen"?.45:isT?.6:.12;this.energy+=(tgt-this.energy)*Math.min(1,.04*k);this.task+=((isT?1:0)-this.task)*Math.min(1,.05*k);
+    if(this.ext!=null){this.env=this.state==="speak"?Math.min(1,this.ext*1.6):this.state==="listen"?Math.min(.4,this.ext):this.env*.9**k}else{this.envT-=k/60;if(this.envT<=0){this.envT=.07+Math.random()*.16;this.env=this.state==="speak"?.25+Math.random()*.75:this.state==="listen"?.08+Math.random()*.2:isT?.15:.03}}
     const e=this.env*this.energy;x.clearRect(0,0,W,H);x.globalCompositeOperation="lighter";
     const g=x.createRadialGradient(cx,cy,R*.2,cx,cy,R*1.9);g.addColorStop(0,(isT?AMB[0]:p[0])+"38");g.addColorStop(1,"transparent");x.fillStyle=g;x.fillRect(0,0,W,H);
     const sp=m.sp*(.4+this.energy),ay=t*.3*sp,ax=.35+Math.sin(t*.3)*.12,scanY=Math.sin(t*1.6)*1.1,breathe=1+Math.sin(t*1.2)*.015+e*.07,pts=[];
     for(const q of INN){const r=rot([q[0]*R*.62,q[1]*R*.62,q[2]*R*.62],-ay*1.6,ax+.4);pts.push([r[0],r[1],r[2],0,1,0])}
     for(const q of OUT){const n=Math.sin(q[0]*4+t*3*m.rip)*Math.sin(q[1]*5-t*2.4*m.rip)*Math.sin(q[2]*3+t*1.7);const rr=R*breathe*(1+n*.24*e*m.rip);const r=rot([q[0]*rr,q[1]*rr,q[2]*rr],ay,ax);pts.push([r[0],r[1],r[2],n,0,Math.exp(-((q[1]-scanY)**2)/.004)*this.task])}
-    if(this.state==="speak"&&Math.random()<e*.9*m.spark)for(let k=0;k<1+Math.floor(e*4*m.spark);k++)this.sparks.push({q:OUT[Math.floor(Math.random()*OUT.length)],ay,ax,d:1.02,v:.006+Math.random()*.012*e,life:1});
-    this.sparks=this.sparks.filter(s=>(s.life-=.018)>0);pts.sort((a,b)=>a[2]-b[2]);
+    if(this.state==="speak"&&Math.random()<e*.9*m.spark*k)for(let k=0;k<1+Math.floor(e*4*m.spark);k++)this.sparks.push({q:OUT[Math.floor(Math.random()*OUT.length)],ay,ax,d:1.02,v:.006+Math.random()*.012*e,life:1});
+    this.sparks=this.sparks.filter(s=>(s.life-=.018*k)>0);pts.sort((a,b)=>a[2]-b[2]);
     const dot=(q)=>{const d=(q[2]/R+1)/2,u=W/400;if(q[4]){x.globalAlpha=.12+d*.4;x.fillStyle=p[1];x.fillRect(cx+q[0]-.7*u,cy+q[1]-.7*u,1.4*u,1.4*u);return}
       const hot=q[3]*e>.22,band=q[5]>.3;x.globalAlpha=band?.95:.1+d*.7;x.fillStyle=band?AMB[1]:hot?p[3]:d>.6?p[1]:p[0];const s=(band?2.6:hot?2.4:.8+d*1.5)*u;x.fillRect(cx+q[0]-s/2,cy+q[1]-s/2,s,s)};
     pts.filter(q=>q[2]<0).forEach(dot);
@@ -28,10 +28,10 @@ class Orb{
     const lit=isT?Math.min(12,Math.floor(this.prog*12)):null;
     cube(cs,cr,cr*.7+.6,cr*.3,isT?AMB[0]:p[0],1.6,.95,lit);cube(cs*.5,-cr*1.4,-cr+.3,.4,p[3],1,.7,null);
     pts.filter(q=>q[2]>=0).forEach(dot);
-    this.sparks.forEach(s=>{s.d+=s.v;const r=rot([s.q[0]*R*s.d,s.q[1]*R*s.d,s.q[2]*R*s.d],s.ay,s.ax);if(r[2]<-R*.3)return;x.globalAlpha=s.life*.9;x.fillStyle=s.life>.6?p[3]:p[1];const z=(1+s.life*1.6)*W/400;x.fillRect(cx+r[0]-z/2,cy+r[1]-z/2,z,z)});
+    this.sparks.forEach(s=>{s.d+=s.v*k;const r=rot([s.q[0]*R*s.d,s.q[1]*R*s.d,s.q[2]*R*s.d],s.ay,s.ax);if(r[2]<-R*.3)return;x.globalAlpha=s.life*.9;x.fillStyle=s.life>.6?p[3]:p[1];const z=(1+s.life*1.6)*W/400;x.fillRect(cx+r[0]-z/2,cy+r[1]-z/2,z,z)});
     if(this.task>.02){const T=this.task;
-      this.streams.forEach(s=>{s.r+=.006*s.s;if(s.r>1){s.r=0;s.a=Math.random()*6.283}const rr=R*.25+s.r*R*1.3,a=s.a+s.r*2.2;x.globalAlpha=T*(1-s.r)*.9;x.fillStyle=AMB[1];const z=2*W/400;x.fillRect(cx+Math.cos(a)*rr-z/2,cy+Math.sin(a)*rr*.9-z/2,z,z)});
-      this.sats.forEach((s,i)=>{const a=t*s.sp*m.sp+s.ph,q=rot([Math.cos(a)*R*1.38,0,Math.sin(a)*R*1.38],0,s.tilt),sx=cx+q[0],sy=cy+q[1],fr=q[2]>0;s.trail.push([sx,sy]);if(s.trail.length>26)s.trail.shift();
+      this.streams.forEach(s=>{s.r+=.006*s.s*k;if(s.r>1){s.r=0;s.a=Math.random()*6.283}const rr=R*.25+s.r*R*1.3,a=s.a+s.r*2.2;x.globalAlpha=T*(1-s.r)*.9;x.fillStyle=AMB[1];const z=2*W/400;x.fillRect(cx+Math.cos(a)*rr-z/2,cy+Math.sin(a)*rr*.9-z/2,z,z)});
+      this.sats.forEach((s,i)=>{const a=t*s.sp*m.sp+s.ph,q=rot([Math.cos(a)*R*1.38,0,Math.sin(a)*R*1.38],0,s.tilt),sx=cx+q[0],sy=cy+q[1],fr=q[2]>0;s.trail.push([sx,sy]);while(s.trail.length>Math.max(4,26/k))s.trail.shift();
         x.strokeStyle=AMB[0];x.lineWidth=1.5*W/400;x.beginPath();s.trail.forEach((p2,k)=>{x.globalAlpha=T*k/26*.7;k?x.lineTo(p2[0],p2[1]):x.moveTo(p2[0],p2[1])});x.stroke();
         const on=Math.floor(t*.7)%3===i;x.globalAlpha=T*(fr?1:.45);x.fillStyle=on?AMB[2]:AMB[0];x.beginPath();x.arc(sx,sy,(on?5:3.5)*W/400,0,6.283);x.fill()})}
     x.globalAlpha=1;x.globalCompositeOperation="source-over";this.compose(R*breathe,e,isT)}

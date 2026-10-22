@@ -1,17 +1,9 @@
-"""Acting layer for Kokoro: edits the model's own pitch curve and sound lengths before it speaks.
+"""Calm-delivery layer for Kokoro: edits the model's own pitch curve and sound lengths before it speaks.
 
-Kokoro predicts a length for every phoneme and a pitch curve for the whole line, then renders audio
-from them. We reach in between those two steps, so changes sound natural (no splicing).
-
-Markup the talker can write:
-    *word*   lean on it: pitch up, a bit longer and louder
-    ...      dramatic pause
-Automatic per line: the last word stays level (no falling cadence) and lingers a little; if a line
-has a pause but no marked word, the first word after the pause gets the lean. Each mood sets how much
-the pitch moves overall (cold = flat and controlled, amused = lively).
-
-Defaults come from measuring the film delivery: lean words ~+3.6 semitones and 1.6x longer but only
-~1 dB louder (commands without pushing); line endings sit at the line's middle pitch, ~1.13x longer.
+Monotone, clear: no lean words, no held endings. Sentences end with their natural fall. What remains:
+    ...      short pause
+    range    scales the pitch movement of the whole line (<1 = flatter than natural)
+    shift_st small in-model pitch offset (no phase-vocoder smear)
 """
 import re
 
@@ -22,23 +14,15 @@ FPS = 40  # Kokoro duration frames per second (600 samples at 24 kHz)
 
 
 def _parse(text):
-    """Split markup into plain text plus the words to lean on, in order."""
-    emph = [w.lower() for w in re.findall(r"\*([^*]+)\*", text)]
-    emph_words = [re.sub(r"\W", "", x) for e in emph for x in e.split()]
+    """Plain text with '...' turned into a pause token; any stray asterisks dropped."""
     plain = re.sub(r"\.\.\.+|…", " … ", text.replace("*", ""))
-    return re.sub(r"\s+", " ", plain).strip(), emph_words
-
-
-def _bump(n, st):
-    """Smooth pitch lift of `st` semitones across n frames (peaks in the middle)."""
-    return 2 ** (st / 12 * np.hanning(n + 2)[1:-1]) if n > 0 else np.ones(0)
+    return re.sub(r"\s+", " ", plain).strip()
 
 
 def speak(model, pipeline, pack, text, speed=1.0, style=None):
     """Render one sentence with acting. Returns float32 audio at 24 kHz, or None if it can't plan the line."""
-    st = {"range": 1.2, "emph_st": 3.6, "emph_len": 1.6, "emph_gain": 0.25,
-          "pause": 0.6, "end_len": 1.15, "end_hold": 1.0, **(style or {})}
-    plain, emph = _parse(text)
+    st = {"range": 0.85, "pause": 0.3, **(style or {})}
+    plain = _parse(text)
     _, tokens = pipeline.g2p(plain)
     ps, spans, cursor = "", [], 0  # spans: (phoneme start, end, token text) for each token
     for t in tokens:
@@ -53,29 +37,12 @@ def speak(model, pipeline, pack, text, speed=1.0, style=None):
 
     # Per-phoneme plan. Index 0 is the start token, so phoneme i is at i + 1.
     n = len(ps) + 2
-    dur_mul, pitch_st, gain = np.ones(n), [None] * n, np.zeros(n)
+    dur_mul = np.ones(n)
     fixed = {}  # phoneme index -> forced length in frames (pauses)
-    words = [s for s in spans if re.search(r"\w", s[2])]
-    if not emph and "…" in plain:  # pause then punch: lean on the first word after the first pause
-        after = plain.split("…", 1)[1].split()
-        emph = [re.sub(r"\W", "", after[0].lower())] if after else []
-    queue = list(emph)
-    for a, b, word in words:
-        key = re.sub(r"\W", "", word.lower())
-        if queue and key == queue[0]:
-            queue.pop(0)
-            dur_mul[a + 1:b + 1] *= st["emph_len"]
-            gain[a + 1:b + 1] = st["emph_gain"]
-            for i in range(a + 1, b + 1):
-                pitch_st[i] = "emph"
     for a, b, word in spans:
         if word in ("…", "..."):
             for i in range(a + 1, b + 1):
                 fixed[i] = int(st["pause"] * FPS)
-    if words:
-        a, b, _ = words[-1]
-        dur_mul[a + 1:b + 1] *= st["end_len"]
-        last = (a + 1, b + 1)
 
     # Model forward pass (same as KokoroModel.__call__), with the plan applied.
     ref_s = pack[len(ps) - 1]
@@ -104,24 +71,6 @@ def speak(model, pipeline, pack, text, speed=1.0, style=None):
     if voiced.sum() > 5:
         med = np.median(f0[voiced])
         f0[voiced] = med * (f0[voiced] / med) ** st["range"]  # widen or flatten the whole line
-        # lean words: one smooth lift per word
-        i = 0
-        while i < n:
-            if pitch_st[i] == "emph":
-                j = i
-                while j < n and pitch_st[j] == "emph":
-                    j += 1
-                a, b = start[i], start[j]
-                f0[a:b] *= _bump(b - a, st["emph_st"])
-                en[a:b] += st["emph_gain"] * np.hanning(b - a + 2)[1:-1]
-                i = j
-            else:
-                i += 1
-        if words:  # ending holds up: pull the final word's drop back toward the line's middle pitch
-            a, b = start[last[0]], start[last[1]]
-            seg = f0[a:b]
-            low = (seg > 30) & (seg < med)
-            seg[low] = seg[low] * (med / seg[low]) ** st["end_hold"]
     f0[f0 > 30] *= 2 ** (st.get("shift_st", 0.0) / 12)  # mood pitch, done in-model: no phase-vocoder smear
     t_en = model.text_encoder(input_ids, lengths, mask)
     audio = model.decoder(t_en @ aln, mx.array(f0)[None], mx.array(en)[None], ref_s[:, :128])[0]
@@ -129,17 +78,17 @@ def speak(model, pipeline, pack, text, speed=1.0, style=None):
     return np.array(audio, dtype=np.float32).reshape(-1)
 
 
-if __name__ == "__main__":  # self-check: plan parses, pauses add time, lean words change pitch
+if __name__ == "__main__":  # self-check: markup parses, pauses add time
     import os
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     from mlx_audio.tts.utils import load_model
 
-    assert _parse("Everyone creates... the thing they *dread*.") == ("Everyone creates … the thing they dread.", ["dread"])
+    assert _parse("Everyone creates... the *thing* they dread.") == "Everyone creates … the thing they dread."
     m = load_model("mlx-community/Kokoro-82M-bf16")
-    pipe = m._get_pipeline("a")
-    pack = pipe.load_voice("am_michael,am_onyx")
-    flat = speak(m, pipe, pack, "Everyone creates the thing they dread.", style={"pause": 0, "end_len": 1, "end_hold": 0, "range": 1})
-    acted = speak(m, pipe, pack, "Everyone creates... the thing they *dread*.")
-    assert flat is not None and acted is not None
-    assert acted.size > flat.size + 0.4 * 24000, (acted.size, flat.size)  # pause and longer ending
-    print(f"flat {flat.size/24000:.2f}s  acted {acted.size/24000:.2f}s  check ok")
+    pipe = m._get_pipeline("b")
+    pack = pipe.load_voice("bm_george")
+    flat = speak(m, pipe, pack, "Everyone creates the thing they dread.", style={"pause": 0})
+    paused = speak(m, pipe, pack, "Everyone creates... the thing they dread.", style={"pause": 0.5})
+    assert flat is not None and paused is not None
+    assert paused.size > flat.size + 0.3 * 24000, (paused.size, flat.size)
+    print(f"flat {flat.size/24000:.2f}s  paused {paused.size/24000:.2f}s  check ok")

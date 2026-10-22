@@ -1,0 +1,210 @@
+# Ultron roadmap
+
+A living plan. Nothing here is ever final: any stage can be reopened, split, reordered or rewritten, and new versions get added whenever there is something worth improving. Update this file whenever the plan changes.
+
+Last updated: 2026-10-22
+
+## How versions work
+
+| Label | Meaning |
+|---|---|
+| **Alpha (0.x-alpha)** | Parts are being built. Things break, features are missing, only tested in short sessions. |
+| **Beta (0.x-beta)** | Every v1 feature exists. Now it is used daily and the rough edges get fixed. |
+| **1.0** | The first version that passes the continue-or-stop test (see 0.9-beta). |
+| **1.x** | Feature updates on top of 1.0, one theme per minor version. |
+| **2.x** | Bigger changes: new ways to talk to Ultron, new reach, or a rebuild of a core part. |
+| **x.y.z** (patch, for example 1.2.1) | Small fixes, tuning, persona tweaks, voice changes. No plan entry needed, just a changelog line. |
+
+Rules:
+- Versions are themes, not promises. If something in 1.3 turns out more urgent, it moves up.
+- Every stage has a "Done when" test. A stage is shipped when its test passes, not when the code is written.
+- After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
+- Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
+
+## Where we are now: 0.3.1-alpha
+
+| Version | What | Status |
+|---|---|---|
+| 0.1-alpha | M1: local voice loop. Silero VAD, Smart Turn v2, whisper-small (MLX), Gemma-4 E4B on llama-server, Kokoro voice, persona. | Built. Latency target failing. |
+| 0.2-alpha | M2: Strings gate. Allowlist hook, macOS approval dialog, bypass suite 32/32, prompt-injection test, WebFetch needs approval. | Done. |
+| 0.3-alpha | M3: talker plus worker. `[task: ...]` marker, background `claude -p`, TASK REPORT announcements, presence view, `test_e2e.py`. | Built. Not yet tested with a real mic in the browser. |
+| 0.3.1-alpha | Fixes before M4: clean voice (acting layer removed, light robot and room colour, flat delivery), task announcements, caption sync, and orb heat fixes (orb redraws capped by state: 8/s idle, 15/s listening, 20/s task, 30/s speaking, down from 60/s always; audio meter 60 to 30 Hz). | Done. Not yet checked live on the Mac for heat. WebGL drawing deferred: only if it still runs warm. |
+
+Known problems right now:
+- Reply time averages **4.2 s** (min 2.5 s, max 8.5 s) in the last live log. It was 1.38 s before voice v7/v8 and M3. Target is under 1 s.
+- `worker/ask.sh` passes no `--model`, so every task runs on the account default (likely Opus). Checking the weather spends Opus usage.
+- Tasks are cancelled when the browser disconnects, and the result is lost (fixed in 0.6, M4).
+- The worker sometimes picks up the global CLAUDE.md writing style (caveman). `--setting-sources project` does not stop it.
+- Starting Ultron means running `talker/run.sh` from a terminal (fixed in 0.6, M4).
+- The orb ran hot when left on screen (redraws cut in 0.3.1; confirm live).
+- Email and calendar are not connected.
+
+---
+
+## Next stage: the road to 1.0
+
+### 0.4-alpha: Legion tiers (cost guard)
+Goal: small jobs run on cheap models, big models only with the user's yes.
+
+| Tier | Model | Used for | Needs approval |
+|---|---|---|---|
+| Unit | Haiku | Default for everything: weather, files, lookups, simple commands | No |
+| Squad | Sonnet | Multi-step work: comparing, summarising many items, light coding | Yes |
+| Full Legion | Opus | Hard reasoning, large code changes, long research | Yes |
+
+Work:
+- `tasks.py` and `ask.sh` always pass `--model` explicitly. Haiku unless the user approved a higher tier for this one task.
+- Talker hint: the task marker carries a tier, for example `[task:squad: ...]`. The persona gets a short guide for picking it. Squad or Legion makes Ultron ask first, in character: "That needs a squad. More compute. Authorize?" / "This needs the full Legion... heavy compute. Your call."
+- Self-escalation: `worker.md` tells a Haiku unit to stop early and return `NEEDS: squad` or `NEEDS: legion` with a reason when the task is beyond it, instead of grinding. Ultron relays: "Unit 7 says this is above its weight. Send a squad?"
+- Approval is per task. A yes never carries over.
+- `worker.md`: any subagent a worker starts must use Haiku.
+- `--max-turns` cap per tier so a runaway unit cannot loop.
+- Tier shown on the task card.
+- Try to fix the caveman style leak in worker replies while in `worker.md`.
+
+Done when: a weather question runs on Haiku with no prompt; a "refactor this project" request makes Ultron ask before anything runs; a Haiku unit given a hard task escalates instead of finishing badly; the logs show the model used for every task.
+
+### 0.5-alpha: Speed
+Goal: reply time back under 1 s.
+
+Work:
+- Per-stage timing in `bot.py`: VAD end, STT done, LLM first token, first TTS audio. One line per turn in `latency.log`.
+- Fix the biggest stage first. Suspects: voice processing cost added in v7/v8, the longer M3 persona read every turn (keep it cached in llama-server), Smart Turn's 1.5 s wait (`stop_secs`).
+- Switch STT to `whisper-small.en` (English only).
+- Start speaking on the first clause, not the whole sentence, if TTS start is the bottleneck.
+- `test_e2e.py` gains a latency check (fails above about 1.2 s) so a regression is caught.
+- `test_e2e.py` gains an interruption check: talking over Ultron stops its audio within about 0.3 s.
+
+Done when: median under 1 s over 20 live turns, both new checks pass.
+
+### 0.6-alpha: M4, menu-bar app with the floating glass orb
+Goal: Ultron lives in the menu bar and floats over everything, instead of in a browser tab.
+
+Needs 0.3.1 first: the orb sits on screen all day, so it must be cheap to run.
+
+Work:
+- Native app: a small Swift program built into `Ultron.app` on the Mac. No App Store, no new installs.
+- Menu-bar icon: a ring that shows state (idle, listening, task running). Menu: Talk, Show presence, Mute, Start/stop Ultron, Quit.
+- Floating orb: a borderless, always-on-top window on real macOS glass (blurs what is behind it, no tint). Visible over full-screen apps and on every desktop. Never steals focus from typing.
+- ⌥ Space hotkey: hold to talk, or tap to toggle. The mic is otherwise off (less heat, more privacy). No Accessibility permission needed.
+- One page, two sizes: the orb window shows the same web page in orb mode. Clicking it or saying "show me" grows it to the full presence view; Esc shrinks it back. The conversation never restarts.
+- Background tasks survive: tasks keep running while the orb is hidden. When one finishes, the orb pops up and Ultron announces it, or a Mac notification appears. Fixes tasks being cancelled on disconnect.
+- Starts the backend: launching the app starts the talker, voice and bot; quitting stops them all. Optional start at login.
+- Closes the open M3 check: live mic test in the real UI.
+
+Done when: Ultron can be summoned over a full-screen app, a task that finishes while he is hidden makes him pop up and announce it, expanding and collapsing keeps the conversation, and the Mac stays cool when idle.
+
+User steps: allow microphone access once, then try it. A locally built app opens without Gatekeeper warnings.
+
+Size: about one to two build sessions after 0.3.1.
+
+### 0.7-alpha: Wake word (optional mode)
+Goal: a hands-free way to call Ultron, on top of the M4 hotkey. One call opens a whole conversation.
+
+The hotkey stays the default, with the mic off. Wake-word mode is a switch in the menu-bar menu, because it needs the mic listening (orange dot on).
+
+Work:
+- openWakeWord in front of Silero. Custom "Hey Ultron" model trained on synthetic voices (no recordings of the user).
+- Asleep: only the wake-word model hears audio. No STT, no LLM, nothing stored. Orb dims.
+- Awake: normal pipeline. Every turn resets a 30 s idle timer. Never need to repeat the wake word mid-conversation.
+- Back to sleep after 30 s of silence or on "go to sleep".
+- A finished task is announced even while asleep, then Ultron stays awake about 15 s for a follow-up.
+
+Done when: false wakes under about 1 per hour of normal room noise, the wake word works from across the room, and a full multi-turn chat needs the wake word only once.
+
+### 0.8-alpha: The Legion
+Goal: Ultron feels like it commands an army of AI units instead of doing the work itself.
+
+Work:
+- Persona: Ultron dispatches units and receives their reports. "Sending a unit. I'll tell you what it finds." / "Unit 4 is back. Your Downloads folder is mostly installers." Unit talk in about 1 reply in 3 so it doesn't get old. The honesty rules stay: no result before a report.
+- Unit designations: each task gets a stable name from its id (Unit 7, Squad 3, Legion 1), used by both the voice and the UI.
+- UI: the TASKS card becomes LEGION. Each running unit is a small satellite orbiting the main orb; tool steps show as unit chatter; a finished unit flies back into the orb.
+- Strings dialog wording: "Unit 7 requests permission: ...". A denial becomes "Unit 7 stood down."
+- Radio chirp: a short, quiet tone when a unit leaves and when it returns. No added latency.
+- Unit voice: before Ultron's summary, a thin, more robotic voice says two words ("Unit 7. Complete."). Same Kokoro engine with stronger robot colour and higher pitch.
+- Parallel dispatch: "check my Downloads and find the weather" sends two units at once, two satellites.
+- Wake and sleep moments: the orb assembles with a chirp on waking (hotkey or "Hey Ultron"); "Going dark." and a dim on sleep.
+- Menu-bar ring shows the number of running units.
+
+Done when: a live session with two parallel tasks looks and sounds like dispatching units, and the user says it feels right.
+
+### 0.9-beta: Two weeks of daily use
+Every v1 feature now exists. Goal: prove it is worth keeping.
+
+The continue-or-stop test, over 2 weeks:
+- (a) Used at least 5 days a week.
+- (b) Median latency stays under 1 s.
+- (c) Zero risky actions in the Strings log without approval.
+- (d) The Pro usage limit is hit no more than once a week.
+
+If (b) fails: smaller talker or a cloud fallback. If (c) fails: stop and fix the gate before anything else. If (a) fails: shrink to the briefing idea. If (d) fails: tighten tiers and caps.
+
+Fixes found during the two weeks ship as 0.9.x patches.
+
+### 1.0: Ultron v1
+Shipped when 0.9-beta passes. Tag `v1.0.0`.
+
+What v1 is: a voice assistant in the Mac menu bar that floats over everything, wakes on ⌥ Space or "Hey Ultron", answers in under a second in character, sends the Legion to do real work on cheap models by default, asks before spending on bigger models, and asks before any risky action.
+
+---
+
+## After 1.0
+
+### 1.1: Google
+- Gmail and Calendar for the worker (claude.ai connectors if the CLI sees them, otherwise google_workspace_mcp).
+- Sends, deletes and invites always go through the Strings gate.
+- Done when: "summarise my inbox" and "what's on tomorrow" work, and "reply to X" opens the approval dialog.
+
+### 1.2: Phone
+- Approvals on the phone (ntfy or Telegram; check terms first), so the Mac doesn't need attending.
+- "Hey Siri, Ultron" Shortcut on the iPhone that reaches the Mac.
+- Done when: an approval can be given from the phone while away from the Mac.
+
+### 1.3: Memory
+- Start small: a `notes.md` the talker reads at session start, plus a "remember X" task.
+- Grow into the memory ledger: Ultron's remarks grounded in what it knows about the user.
+- Done when: something said one day is used correctly the next.
+
+### 1.4: Briefings
+- A scheduled morning briefing in Ultron's voice: calendar, notable email, weather, open tasks.
+- Done when: it plays on schedule and the user keeps it on for a week.
+
+### 1.5: Text and stats
+- A text chat entry point with the same persona and Legion.
+- A usage stats script: days used, median latency, model spend by tier, unapproved risky actions.
+- Done when: a task can be started by text, and the stats script runs on real logs.
+
+### 2.0: Hands-free Mac
+(The floating overlay moved to 0.6, M4.)
+- Echo cancellation so it works without headphones.
+- Mac control through a Mac MCP (apps, windows, system), gated by Strings.
+
+### 2.1: Faster ears
+- Streaming STT (Parakeet MLX or similar) so text is ready the moment the user stops talking.
+- Smart Turn v3.
+
+### 2.2: Phone calls
+- Call Ultron from a phone number (Pipecat SIP with Twilio or Telnyx). Check cost first; this may break the zero-cost rule.
+
+### 2.3: Voice
+- A custom, properly licensed voice for Ultron.
+
+### 2.5: Resilience
+- Cloud fallback for the talker when the Mac is busy or on battery.
+- Health checks and automatic restart for each part.
+
+---
+
+## Ideas (not scheduled)
+Add anything here. Pick from it when choosing the next version.
+- Diarization, if more than one person talks to Ultron.
+- Voxtral Realtime STT, if open weights appear and beat the current STT.
+- A "Legion status" voice command: "what are my units doing?"
+- Ultron comments on long-running tasks unprompted ("Unit 3 is still digging.").
+
+Rejected for now (can be reopened): multilingual support (not needed).
+
+## Changelog
+- 2026-10-17: 0.1-alpha built (M1 voice loop).
+- 2026-10-21: 0.2-alpha done (Strings gate live tests). 0.3-alpha built (talker plus worker, presence view). Voice v8 acting layer.
+- 2026-10-22: Roadmap written. 0.3.1-alpha shipped: clean monotone voice, task announcements retry when cut off, captions follow the audio, orb redraw cap. M4 (menu-bar app) added as 0.6-alpha; wake word moved to 0.7 as an optional mode; Legion to 0.8; daily-ready stage folded into M4.

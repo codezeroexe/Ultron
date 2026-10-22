@@ -15,6 +15,7 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 .talk{position:fixed;left:8vw;width:64vw;top:75vh;text-align:center}
 .you{font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;color:var(--dim);min-height:1.5em}
 .line{margin-top:.6em;font-weight:300;font-size:clamp(16px,1.7vw,26px);line-height:1.45;min-height:1.5em}
+.line .prev{opacity:.4}
 .line i{color:var(--red);font-style:normal;font-weight:500}
 .card{position:fixed;right:2.4vw;width:min(23vw,360px);border-radius:14px;padding:16px 18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12.5px;line-height:1.55}
 .card h4{margin:0 0 .6em;font-weight:500;font-size:1em;letter-spacing:.12em;color:var(--soft)}
@@ -83,18 +84,45 @@ setInterval(pollStrings, 3000); pollStrings();
 // ---- mic level bars ----
 const bars = []; for (let i = 0; i < 14; i++) bars.push($("mic").appendChild(document.createElement("b")));
 
+// ---- captions: follow the audio actually heard ----
+// bot-tts-text fires when a sentence enters the output queue (before it is heard), and bot-started/stopped-speaking
+// fire per audio burst (stopped after 0.35s silence), so neither marks sentence playback. Queue the sentences and
+// reveal one at each audio onset (sound after >= GAP s of silence) seen on the bot-audio analyser.
+class CaptionSync {
+  constructor(show, { th = .012, gap = .18, hold = .25, late = 1 } = {}) { Object.assign(this, { show, th, gap, hold, late }); this.reset(); }
+  reset() { this.q = []; this.cur = ""; this.prev = ""; this.quiet = 1e9; this.lastSound = -1e9; this.onsetAt = -1e9; this.waiting = false; this.show("", ""); }
+  next() { if (this.cur) this.prev = this.cur; this.cur = this.q.shift(); this.show(this.prev, this.cur); }
+  push(text, t) { this.q.push(text);
+    if (this.waiting && t - this.onsetAt < this.late) { this.waiting = false; this.next(); } }  // onset beat the text
+  tick(level, t) {   // call every frame; returns true while the bot is audibly speaking
+    const on = level > this.th;
+    if (on) {
+      if (this.quiet >= this.gap) { // onset
+        if (this.q.length) this.next();
+        else { this.waiting = true; this.onsetAt = t; }
+      }
+      this.quiet = 0; this.lastSound = t;
+    } else if (this.lastSound > -1e8) this.quiet = t - this.lastSound;
+    else this.quiet = 1e9;
+    if (!on && this.quiet > this.late) this.waiting = false;
+    if (!on && this.quiet > 2 && this.quiet < 1e8 && this.q.length) { this.q.splice(0, this.q.length - 1); this.next(); } // missed onsets: show the last unread sentence
+    return on || t - this.lastSound < this.hold;
+  }
+  interrupt() { this.reset(); }
+}
+const caps = new CaptionSync((p, c) => $("line").innerHTML = (p ? `<span class="prev">${fmt(p)}</span> ` : "") + fmt(c));
+
 // ---- RTVI messages from the bot ----
-let replyText = "";
+const clk = () => performance.now() / 1000;
 function onMessage(m) {
   if (m.label !== "rtvi-ai") return;
   const d = m.data || {};
   switch (m.type) {
-    case "user-started-speaking": setState("listen"); break;
+    case "user-started-speaking": caps.interrupt(); setState("listen"); break;
     case "user-transcription": if (d.final) { $("you").textContent = d.text; } break;
-    case "bot-llm-started": replyText = ""; break;
-    case "bot-tts-text": replyText += (replyText ? " " : "") + d.text; $("line").innerHTML = fmt(replyText); break;
-    case "bot-started-speaking": setState("speak"); break;
-    case "bot-stopped-speaking": setState("listen"); break;
+    case "bot-llm-started": if (clk() - caps.lastSound > 1.5) caps.reset(); break;  // new reply, nothing playing
+    case "bot-tts-text": caps.push(d.text, clk()); break;
+    // bot-started/stopped-speaking ignored: orb state follows the analyser (see meter)
     case "server-message":
       if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
       else if (d.type === "task") onTask(d);
@@ -130,11 +158,20 @@ async function wake() {
   (function meter() {
     const ml = muted ? 0 : level(micAn, micBuf);
     bars.forEach(b => b.style.height = Math.min(100, 12 + ml * 900 * (0.5 + Math.random())) + "%");
-    orb.ext = botAn ? level(botAn, botBuf) * 4 : 0;
-    requestAnimationFrame(meter);
+    const bl = botAn ? level(botAn, botBuf) : 0, talking = caps.tick(bl, clk());
+    if (talking !== (state === "speak") && dc && dc.readyState === "open") setState(talking ? "speak" : "listen");
+    orb.ext = bl * 4;
+    setTimeout(meter, 33);  // ~30 Hz is enough for caption onsets and mic bars; rAF ran it at 60
   })();
 }
 $("wake").onclick = () => wake().catch(err => { $("hd").textContent = "couldn't connect: " + err.message; });
 addEventListener("keydown", e => { if (e.code === "Space" && micTrack) { e.preventDefault(); muted = !muted; micTrack.enabled = !muted; setHd(); } });
-(function draw(t) { orb.draw(t / 1000); requestAnimationFrame(draw); })(0);
+// The orb sits on screen all day, so it redraws only as often as its state needs. rAF already pauses when hidden.
+// ponytail: frame cap on a 2D canvas; move the drawing to WebGL if the Mac still runs warm.
+const FPS = { speak: 30, task: 20, listen: 15, idle: 8 };
+let lastDraw = -1e9;
+(function draw(t) {
+  if (t - lastDraw >= 1000 / (FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }
+  requestAnimationFrame(draw);
+})(0);
 </script></body></html>
