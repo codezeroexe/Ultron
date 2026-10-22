@@ -61,13 +61,27 @@ const post = m => window.webkit?.messageHandlers?.ultron?.postMessage(m);
 let lastRep = "";
 const snap = () => ({ state, mic: !muted, running: Object.values(tasks).filter(t => t.status === "running").length, awaiting: awaiting(), connected });
 function report() { const s = snap(), j = JSON.stringify(s); if (j !== lastRep) { lastRep = j; post({ type: "state", ...s }); } }
-function setMic(on) { muted = !on; if (micTrack) micTrack.enabled = on; setHd(); report(); }
-function setMode(m) { mode = m === "full" ? "full" : "orb"; document.documentElement.classList.toggle("orb", mode === "orb"); fit(); report(); }
+// In the app the mic hardware is really off while muted (track stopped, no orange dot); ⌥ Space acquires it again.
+// In a browser it only toggles the track, as before.
+const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+let micBusy = false;
+async function micOn() {
+  if (micTrack || muted || micBusy) return;
+  micBusy = true;
+  try { micStream = await navigator.mediaDevices.getUserMedia(MIC); } finally { micBusy = false; }
+  micTrack = micStream.getAudioTracks()[0];
+  if (muted) return micOff();  // turned off again while asking
+  if (conn) { conn.tx.sender.replaceTrack(micTrack); conn.ac.createMediaStreamSource(micStream).connect(conn.micAn); }
+}
+function micOff() { micTrack?.stop(); micTrack = micStream = null; conn?.tx.sender.replaceTrack(null); }
+function setMic(on) { muted = !on; if (SHELL) (on ? micOn().catch(() => {}) : micOff()); else if (micTrack) micTrack.enabled = on; setHd(); report(); }
+function setMode(m) { mode = m === "full" ? "full" : "orb"; document.documentElement.classList.toggle("orb", mode === "orb"); requestAnimationFrame(fit); report(); }
 let hidden = false;  // the app hid the orb window: skip drawing (the app keeps the page running, so rAF would too)
 window.ultron = { setMode, setMic, toggleMic: () => setMic(muted), setVisible: v => { hidden = !v; }, state: () => ({ ...snap(), mode, hidden }) };
 // orb canvas backing size follows its CSS size x devicePixelRatio (shell only; the browser keeps 900)
 function fit() { if (!SHELL) return; const s = Math.min(1100, Math.round($("big").clientWidth * devicePixelRatio)); if (s > 0 && s !== $("big").width) { $("big").width = $("big").height = s; orb.resize(); } }
-if (SHELL) { new ResizeObserver(fit).observe($("big")); $("big").onclick = () => mode === "orb" && post({ type: "expand" }); }
+let fitT = 0;  // resize the canvas once the window settles, not on every frame of the app's transition
+if (SHELL) { new ResizeObserver(() => { clearTimeout(fitT); fitT = setTimeout(fit, 120); }).observe($("big")); $("big").onclick = () => mode === "orb" && post({ type: "expand" }); }
 const fmt = s => s.replace(/\[(\w+)\]\s*/g, "").replace(/\*([^*]+)\*/g, "<i>$1</i>");
 const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 setInterval(() => $("clock").textContent = new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + now(), 1000);
@@ -164,7 +178,7 @@ function onMessage(m) {
       else if (d.type === "task") onTask(d);
       else if (d.type === "caption") caps.push(d.text, d.dur, clk());
       else if (d.type === "expand" || d.type === "collapse") post({ type: d.type });
-      else if (d.type === "sleep" && micTrack) { setMic(false); setState("idle"); }  // "shut down" etc: space wakes him
+      else if (d.type === "sleep") { setMic(false); setState("idle"); }  // "shut down" etc: space wakes him
       break;
   }
 }
@@ -178,15 +192,16 @@ function retry() { drop(); if (SHELL && !retryT) retryT = setTimeout(() => { ret
 const start = () => wake().catch(err => { if (SHELL) retry(); else $("hd").textContent = "couldn't connect: " + err.message; });
 async function wake() {
   $("wake")?.remove();
-  micStream ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  micTrack = micStream.getAudioTracks()[0]; micTrack.enabled = !muted;
+  if (!SHELL) { micStream ||= await navigator.mediaDevices.getUserMedia(MIC); micTrack = micStream.getAudioTracks()[0]; micTrack.enabled = !muted; }
   const pc = new RTCPeerConnection({ iceServers: [] });
   dc = pc.createDataChannel("chat", { ordered: true });
-  pc.addTransceiver(micTrack, { direction: "sendrecv" });
+  const tx = pc.addTransceiver(micTrack || "audio", { direction: "sendrecv" });  // app: no track until ⌥ Space
   const ac = new AudioContext(), player = new Audio(); player.autoplay = true; ac.resume().catch(() => {});
-  const c = conn = { pc, ac, player, ping: 0 };
+  const micAn = ac.createAnalyser(), micBuf = new Uint8Array(micAn.fftSize);
+  const c = conn = { pc, ac, player, ping: 0, tx, micAn };
   const level = (an, buf) => { an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += ((v - 128) / 128) ** 2; return Math.sqrt(s / buf.length); };
-  const micAn = ac.createAnalyser(); ac.createMediaStreamSource(micStream).connect(micAn); const micBuf = new Uint8Array(micAn.fftSize);
+  if (micStream) ac.createMediaStreamSource(micStream).connect(micAn);
+  if (SHELL && !muted) micOn().catch(() => {});
   let botAn = null, botBuf = null;
   pc.ontrack = e => { player.srcObject = e.streams[0] || new MediaStream([e.track]);
     botAn = ac.createAnalyser(); ac.createMediaStreamSource(player.srcObject).connect(botAn); botBuf = new Uint8Array(botAn.fftSize); };
@@ -214,7 +229,7 @@ async function wake() {
 }
 if (SHELL) { fit(); start(); } else $("wake").onclick = start;
 addEventListener("keydown", e => {
-  if (e.code === "Space" && micTrack) { e.preventDefault(); setMic(muted); }
+  if (e.code === "Space" && micTrack && !SHELL) { e.preventDefault(); setMic(muted); }  // the app uses ⌥ Space only
   else if (e.code === "Escape" && mode === "full") post({ type: "collapse" });
 });
 // The orb sits on screen all day, so it redraws only as often as its state needs. rAF already pauses when hidden.

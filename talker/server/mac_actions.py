@@ -1,0 +1,222 @@
+"""Quick Mac actions: a fixed allowlist, no free-form shell. Every action is a fixed argument list run with
+subprocess (never shell=True, 3 s timeout), returns a 2-5 word spoken confirmation and is logged to the Strings
+log (~/.strings/log.jsonl) as tool "mac".
+Actions (action, value): volume N|up|down|mute|unmute|check, brightness N|up|down|check (N 0..100),
+appearance dark|light|toggle, media play|pause|next|previous, open <app name>, screen off."""
+import json
+import re
+import subprocess
+import time
+from pathlib import Path
+
+LOG = Path.home() / ".strings" / "log.jsonl"
+from pathlib import Path
+BRIGHTNESS = str(Path(__file__).resolve().parents[2] / "mac" / "build" / "ultron-brightness")  # built by mac/build.sh
+STEP = 10  # volume step in percent; brightness steps by 0.1
+APP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .\-]{0,40}$")
+
+
+def _sh(*cmd):
+    """Run a fixed argument list; returns (ok, stdout)."""
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+        return p.returncode == 0, p.stdout.strip()
+    except (subprocess.TimeoutExpired, OSError):
+        return False, ""
+
+
+def _osa(script):
+    return _sh("osascript", "-e", script)
+
+
+def _log(action, value, result):
+    try:
+        LOG.parent.mkdir(exist_ok=True)
+        with LOG.open("a") as f:
+            f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tool": "mac",
+                                "input": json.dumps({"action": action, "value": value}),
+                                "decision": "allow", "reason": f"quick action: {result}"}) + "\n")
+    except OSError:
+        pass
+
+
+def _volume(v):
+    ok, out = _osa("output volume of (get volume settings)")
+    cur = int(out) if ok and out.isdigit() else None
+    if v == "check":
+        return f"Volume {cur}." if cur is not None else "Can't read volume."
+    if v == "mute" or v == "unmute":
+        ok, _ = _osa(f"set volume output muted {'true' if v == 'mute' else 'false'}")
+        return ("Muted." if v == "mute" else "Unmuted.") if ok else "Volume failed."
+    if v in ("up", "down"):
+        if cur is None:
+            return "Can't read volume."
+        v = max(0, min(100, cur + (STEP if v == "up" else -STEP)))
+    ok, _ = _osa(f"set volume output volume {int(v)}")
+    return f"Volume {int(v)}." if ok else "Volume failed."
+
+
+def _brightness(v):
+    ok, out = _sh(BRIGHTNESS)
+    m = re.match(r"\s*([0-9.]+)", out) if ok else None
+    cur = float(m.group(1)) if m else None
+    if v == "check":
+        return f"Brightness {round(cur * 100)}." if cur is not None else "Can't read brightness."
+    if v in ("up", "down"):
+        if cur is None:
+            return "Can't read brightness."
+        level = max(0.0, min(1.0, cur + (0.1 if v == "up" else -0.1)))
+    else:
+        level = int(v) / 100
+    ok, _ = _sh(BRIGHTNESS, f"{level:.2f}")
+    return f"Brightness {round(level * 100)}." if ok else "Brightness failed."
+
+
+def _appearance(v):
+    to = {"dark": "true", "light": "false", "toggle": "not dark mode"}[v]
+    ok, _ = _osa(f'tell application "System Events" to tell appearance preferences to set dark mode to {to}')
+    return {"dark": "Dark mode.", "light": "Light mode.", "toggle": "Switched."}[v] if ok else "Appearance failed."
+
+
+def _media(v):
+    for app in ("Spotify", "Music"):
+        ok, out = _osa(f'application "{app}" is running')
+        if ok and out == "true":
+            cmd = {"play": "play", "pause": "pause", "next": "next track", "previous": "previous track"}[v]
+            ok, _ = _osa(f'tell application "{app}" to {cmd}')
+            return {"play": "Playing.", "pause": "Paused.", "next": "Next.", "previous": "Previous."}[v] if ok else "Media failed."
+    return "No player running."
+
+
+def _open(name):
+    ok, _ = _sh("open", "-a", name)
+    return f"Opening {name}." if ok else f"Can't find {name}."
+
+
+def _screen(_):
+    ok, _ = _sh("pmset", "displaysleepnow")
+    return "Screen off." if ok else "Screen failed."
+
+
+def valid(action, value):
+    """True only for an action and value on the allowlist."""
+    value = str(value)
+    if action in ("volume", "brightness"):
+        return value in ("up", "down", "check") or (action == "volume" and value in ("mute", "unmute")) or \
+            (value.isdigit() and 0 <= int(value) <= 100)
+    if action == "open":
+        return bool(APP.match(value))
+    return value in {"appearance": ("dark", "light", "toggle"), "media": ("play", "pause", "next", "previous"),
+                     "screen": ("off",)}.get(action, ())
+
+
+_RUN = {"volume": _volume, "brightness": _brightness, "appearance": _appearance, "media": _media,
+        "open": _open, "screen": _screen}
+
+
+def run(action, value):
+    """Execute one allowlisted action; returns the spoken confirmation (or a short failure line)."""
+    if not valid(action, value):
+        _log(action, value, "rejected")
+        return "Can't do that."
+    result = _RUN[action](str(value))
+    _log(action, str(value), result)
+    return result
+
+
+# ---- parsing ----
+_PRE = r"^(?:(?:ok(?:ay)?|alright|hey|ultron|please|could you|can you|would you)\W+)*"
+_POST = r"(?:\W+(?:now|please|ultron|for me))*$"
+_N = r"(\d{1,3})(?:\s*(?:%|percent))?"
+_UP, _DOWN = r"(?:up|higher|louder|more)", r"(?:down|lower|quieter|less)"
+_RULES = [  # (regex, (action, value)); a group number as value means "the captured text"
+    (rf"(?:set |change |turn |put )?(?:the )?(?:volume|sound)(?: level)?(?: to| at)? {_N}", ("volume", 1)),
+    (rf"(?:turn |make |put )?(?:the )?(?:volume|sound) {_UP}", ("volume", "up")),
+    (rf"(?:turn |make |put )?(?:the )?(?:volume|sound) {_DOWN}", ("volume", "down")),
+    (rf"(?:turn|make|put) it {_UP}|louder", ("volume", "up")),
+    (rf"(?:turn|make|put) it {_DOWN}|quieter", ("volume", "down")),
+    (r"mute(?: (?:it|the sound|the volume|the audio))?", ("volume", "mute")),
+    (r"un ?mute(?: (?:it|the sound|the volume|the audio))?", ("volume", "unmute")),
+    (r"(?:what(?:'s| is) )?(?:the )?(?:current )?volume(?: level)?|check (?:the )?volume|how loud is it", ("volume", "check")),
+    (r"(?:turn on |switch to |go to |enable |use )?dark (?:mode|appearance|theme)|go dark mode", ("appearance", "dark")),
+    (r"(?:turn on |switch to |go to |enable |use )?light (?:mode|appearance|theme)|go light mode", ("appearance", "light")),
+    (r"(?:toggle|switch|flip) (?:the )?(?:dark mode|appearance|theme|dark light mode)", ("appearance", "toggle")),
+    (rf"(?:set |change |turn |put )?(?:the )?(?:screen |display )?brightness(?: level)?(?: to| at)? {_N}", ("brightness", 1)),
+    (rf"(?:turn |make |put )?(?:the )?(?:screen |display )?brightness {_UP}|brighter|(?:turn|make|put) it brighter", ("brightness", "up")),
+    (rf"(?:turn |make |put )?(?:the )?(?:screen |display )?brightness {_DOWN}|dimmer|(?:turn|make|put) it dimmer", ("brightness", "down")),
+    (r"(?:what(?:'s| is) )?(?:the )?(?:current )?brightness(?: level)?|check (?:the )?brightness", ("brightness", "check")),
+    (r"play|resume|play (?:the )?(?:music|song|track)|resume (?:the )?(?:music|song|track)", ("media", "play")),
+    (r"pause|pause (?:the )?(?:music|song|track|playback)", ("media", "pause")),
+    (r"(?:next|skip)(?: (?:song|track|one))?|skip (?:this )?(?:song|track)", ("media", "next")),
+    (r"previous(?: (?:song|track|one))?|last (?:song|track)", ("media", "previous")),
+    (r"(?:turn (?:off|the (?:screen|display) off)|switch off|sleep|put to sleep) (?:the )?(?:screen|display)(?: off)?|"
+     r"turn (?:the )?(?:screen|display) off|(?:screen|display) off", ("screen", "off")),
+]
+_RULES = [(re.compile(_PRE + "(?:" + r + ")" + _POST, re.I), a) for r, a in _RULES]
+_OPEN = re.compile(_PRE + r"(?:open|launch|start)(?: up)? (?:the )?(?:app )?([A-Za-z0-9][A-Za-z0-9 .\-]{0,40}?)(?: app)?" + _POST, re.I)
+_NOT_APP = {"a", "an", "my", "this", "that", "it", "some", "up", "the", "new", "another", "one"}
+
+
+def parse_quick(text):
+    """Whole-utterance Mac command -> (action, value), else None. Never matches a sentence that merely
+    contains a command word."""
+    t = re.sub(r"[.,!?;:]+", " ", (text or "").strip())
+    t = re.sub(r"\s+", " ", t).strip()
+    if not t:
+        return None
+    for rx, (action, value) in _RULES:
+        m = rx.match(t)
+        if m:
+            value = next(g for g in m.groups() if g) if isinstance(value, int) else value
+            return (action, value) if valid(action, value) else None
+    m = _OPEN.match(t)
+    if m:
+        name = m.group(1).strip()
+        words = name.lower().split()
+        if words and len(words) <= 3 and words[0] not in _NOT_APP and APP.match(name):
+            return "open", name
+    return None
+
+
+_WORDS = {"dark": ("appearance", "dark"), "light": ("appearance", "light"), "toggle": ("appearance", "toggle"),
+          "play": ("media", "play"), "pause": ("media", "pause"), "next": ("media", "next"),
+          "previous": ("media", "previous"), "screen off": ("screen", "off")}
+
+
+def parse_marker(s):
+    """The talker's [mac: ...] content -> (action, value) or None. Exact marker words first, then the
+    natural-language parser as a fallback."""
+    s = (s or "").strip()
+    low = s.lower()
+    if low in _WORDS:
+        return _WORDS[low]
+    m = re.match(r"(volume|brightness) (\S+)$", low)
+    if m and valid(m.group(1), m.group(2)):
+        return m.group(1), m.group(2)
+    m = re.match(r"open (.+)$", s, re.I)
+    if m and valid("open", m.group(1).strip()):
+        return "open", m.group(1).strip()
+    return parse_quick(s)
+
+
+if __name__ == "__main__":  # parser self-check only; never touches the Mac
+    yes = {"volume 30": ("volume", "30"), "set the volume to 30": ("volume", "30"), "volume 50 percent": ("volume", "50"),
+           "volume up": ("volume", "up"), "turn it down": ("volume", "down"), "mute": ("volume", "mute"),
+           "unmute": ("volume", "unmute"), "dark mode": ("appearance", "dark"), "light mode": ("appearance", "light"),
+           "Switch to dark mode, please.": ("appearance", "dark"), "toggle dark mode": ("appearance", "toggle"),
+           "brightness up": ("brightness", "up"), "brightness 50 percent": ("brightness", "50"),
+           "make it brighter": ("brightness", "up"), "pause": ("media", "pause"), "play": ("media", "play"),
+           "next song": ("media", "next"), "skip": ("media", "next"), "previous track": ("media", "previous"),
+           "open Safari": ("open", "Safari"), "Launch spotify.": ("open", "spotify"), "open the Activity Monitor app": ("open", "Activity Monitor"),
+           "turn off the screen": ("screen", "off"), "what's the volume": ("volume", "check")}
+    for said, want in yes.items():
+        assert parse_quick(said) == want, (said, parse_quick(said))
+    for said in ["how do I open a terminal", "pause the download in my browser", "open a terminal", "play me a joke",
+                 "turn the volume of the tv down in the living room", "open up", "what's the weather", "next week", "",
+                 "set a timer for 30", "I like dark mode", "skip the intro and tell me a story", "start a new project"]:
+        assert parse_quick(said) is None, (said, parse_quick(said))
+    assert parse_marker("brightness up") == ("brightness", "up") and parse_marker("volume 20") == ("volume", "20")
+    assert parse_marker("open Safari") == ("open", "Safari") and parse_marker("dark") == ("appearance", "dark")
+    assert parse_marker("volume 300") is None and parse_marker("rm -rf /") is None and parse_marker("open ../x;ls") is None
+    assert not valid("open", "a;b") and not valid("shell", "ls") and not valid("volume", "101")
+    print("mac_actions check ok")

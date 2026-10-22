@@ -13,6 +13,7 @@ from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFr
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 
+import mac_actions
 from tasks import report_message
 
 MOODS = {"calm", "slow", "cold", "amused", "quick"}
@@ -30,7 +31,7 @@ CLAIM = re.compile(r"\b(send(ing)?( out)? (a|the|another|my|some) (unit|squad|le
 # Whole utterance only, so "how do I stop a process" is still a normal question.
 SLEEP = re.compile(r"^\W*(ok(ay)?\W+|alright\W+)?((hey\W+)?ultron\W+)?(please\W+)?("
                    r"go (offline|to sleep|dark|quiet)|shut ?down|shut up|power (down|off)|turn (yourself )?off|"
-                   r"stop( listening| now)?|mute( yourself)?|sleep|that'?s (all|it)|good ?night|good ?bye|bye( bye)?|"
+                   r"stop( listening| now)?|mute yourself|sleep|that'?s (all|it)|good ?night|good ?bye|bye( bye)?|"
                    r"(you can )?(go|log) off|be quiet|stand down)"
                    r"(\W+(now|for now|ultron|please|for (a bit|a while|the (day|night))))*\W*$", re.I)
 
@@ -86,6 +87,8 @@ class MarkerFilter:
                 content, self.buf = self.buf.strip(), None
                 if content.lower().startswith("task:"):
                     found.append(("task", content[5:].strip()))
+                elif content.lower().startswith("mac:"):
+                    found.append(("mac", content[4:].strip()))
                 elif content.lower().startswith("approve:"):
                     found.append(("approve", content[8:].strip()))
                 else:
@@ -105,6 +108,8 @@ class MarkerFilter:
             return "", []
         if buf.strip().lower().startswith("task:"):
             return "", [("task", buf.strip()[5:].strip())]
+        if buf.strip().lower().startswith("mac:"):
+            return "", [("mac", buf.strip()[4:].strip())]
         return "[" + buf, []
 
 
@@ -121,6 +126,11 @@ class ControlWords(FrameProcessor):
             await self.push_frame(RTVIServerMessageFrame(data={"type": kind}))
             if kind == "sleep":
                 await self.push_frame(TTSSpeakFrame("[calm] Going dark."))
+            return
+        quick = mac_actions.parse_quick(frame.text) if isinstance(frame, TranscriptionFrame) else None
+        if quick:  # no model: run it now, say the confirmation
+            logger.info(f"Quick action heard ({frame.text.strip()!r}): {quick}")
+            await self.push_frame(TTSSpeakFrame("[quick] " + await asyncio.to_thread(mac_actions.run, *quick)))
             return
         await self.push_frame(frame, direction)
 
@@ -173,6 +183,14 @@ class TaskMarker(FrameProcessor):
                 await self._ui({"type": "mood", "mood": value})
             elif kind == "approve":
                 await self._approve(value)
+            elif kind == "mac":
+                self.tasked = True  # counts for the claim guard: no Claude task for this
+                cmd = mac_actions.parse_marker(value)
+                if not cmd:
+                    logger.warning(f"Unknown [mac: {value}] marker ignored")
+                    mac_actions._log("unknown", value, "rejected")
+                    continue
+                await self.push_frame(TTSSpeakFrame("[quick] " + await asyncio.to_thread(mac_actions.run, *cmd)))
             elif kind == "task" and value and self.runner:
                 self.tasked = True
                 tid = self.runner.start(value)
@@ -375,6 +393,48 @@ if __name__ == "__main__":  # self-check for the marker filter
         assert tm.runner.started == []  # no claim, no task
 
     asyncio.run(claim_check())
+
+    # Quick actions: parser (no Mac is touched) and the [mac: ...] marker, with a fake runner.
+    for said, want in [("volume 30", ("volume", "30")), ("set the volume to 30", ("volume", "30")), ("turn it down", ("volume", "down")),
+                       ("unmute", ("volume", "unmute")), ("dark mode", ("appearance", "dark")), ("brightness 50 percent", ("brightness", "50")),
+                       ("next song", ("media", "next")), ("open Safari", ("open", "Safari")), ("turn off the screen", ("screen", "off")),
+                       ("how do I open a terminal", None), ("pause the download in my browser", None), ("what's the weather", None)]:
+        assert mac_actions.parse_quick(said) == want, (said, mac_actions.parse_quick(said))
+    assert control_phrase("mute") is None and mac_actions.parse_quick("mute") == ("volume", "mute")  # plain "mute" is the volume
+    f = MarkerFilter()
+    o, fd = f.feed("[quick] Dimming. [mac: brightness ")
+    o2, fd2 = f.feed("down]")
+    assert o + o2 == "[quick] Dimming. " and fd == [("mood", "quick")] and fd2 == [("mac", "brightness down")]
+
+    async def mac_check():
+        calls, spoken = [], []
+        mac_actions._log = lambda *a: None  # keep the real Strings log clean
+        mac_actions.run = lambda a, v: calls.append((a, v)) or f"{a} {v}."
+        class Runner:
+            running, started = {}, []
+            def start(self, brief, tier="unit"): self.started.append(brief); return 1
+        class Ctx:
+            def get_messages(self): return [{"role": "user", "content": "x"}, {"role": "user", "content": "it's too bright in here"}]
+        async def push(frame, direction=None): spoken.append(frame)
+        async def queue(frames): pass
+        tm = TaskMarker()
+        tm.push_frame, tm.runner, tm.context, tm.queue = push, Runner(), Ctx(), queue
+        for t in ["[quick] Dimming. [mac: brightness down]", "[mac: open Safari]", "[mac: rm -rf /]", "Sure, sending a unit."]:
+            await tm.process_frame(LLMTextFrame(t), FrameDirection.DOWNSTREAM)
+            await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+        assert calls == [("brightness", "down"), ("open", "Safari")], calls
+        assert [fr.text for fr in spoken if isinstance(fr, TTSSpeakFrame)] == ["[quick] brightness down.", "[quick] open Safari."]
+        assert not any("[mac" in getattr(fr, "text", "") for fr in spoken)  # markers never reach speech
+        assert tm.runner.started and "too bright" in tm.runner.started[0]  # only the unmarked claim started a task (4th reply)
+        cw, out = ControlWords(), []
+        async def cpush(frame, direction=None): out.append(frame)
+        cw.push_frame = cpush
+        for t in ["volume 30", "how do I open a terminal"]:
+            await cw.process_frame(TranscriptionFrame(t, "u", "now"), FrameDirection.DOWNSTREAM)
+        assert calls[-1] == ("volume", "30") and isinstance(out[0], TTSSpeakFrame) and out[0].text == "[quick] volume 30."
+        assert isinstance(out[1], TranscriptionFrame) and len(out) == 2  # the question goes on to the talker
+
+    asyncio.run(mac_check())
     f = MarkerFilter()
     assert f.feed("[calm] Done. [approve: 3]") == ("[calm] Done. ", [("mood", "calm"), ("approve", "3")])
     print("check ok")

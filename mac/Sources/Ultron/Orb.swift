@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import WebKit
 import UserNotifications
 
@@ -32,7 +33,7 @@ final class ClickView: NSView {
 
 final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
     static let page = URL(string: "http://localhost:7860/ui/?shell=mac")!
-    static let orbSize = NSSize(width: 96, height: 96)
+    static let orbSize = NSSize(width: 120, height: 120)
     static let margin: CGFloat = 16
 
     private(set) var page = PageState()
@@ -43,6 +44,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private let glass: NSView
     private let drag = ClickView()
     private let close = NSButton()
+    private let quit = NSButton()
     private var full = false
     /// Orb corner: bottom right (default) or top right, chosen in the menu.
     var atTop = UserDefaults.standard.bool(forKey: "orbAtTop") {
@@ -87,6 +89,18 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         close.autoresizingMask = [.maxXMargin, .minYMargin]
         close.isHidden = true
         glass.addSubview(close)
+        // Close Ultron (next to it): quits the app, which stops the backend too.
+        quit.image = NSImage(systemSymbolName: "power.circle.fill", accessibilityDescription: "Close Ultron")
+        quit.toolTip = "Close Ultron"
+        quit.isBordered = false
+        quit.imageScaling = .scaleProportionallyUpOrDown
+        quit.contentTintColor = .secondaryLabelColor
+        quit.frame = NSRect(x: 48, y: 0, width: 22, height: 22)
+        quit.autoresizingMask = [.maxXMargin, .minYMargin]
+        quit.isHidden = true
+        quit.target = NSApp
+        quit.action = #selector(NSApplication.terminate(_:))
+        glass.addSubview(quit)
         super.init()
         close.target = self
         close.action = #selector(closeFull)
@@ -129,18 +143,28 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         panel.full = f
         drag.isHidden = f
         close.isHidden = !f
-        js("ultron.setMode('\(f ? "full" : "orb")')")
+        quit.isHidden = !f
         // Full mode fills the screen (menu bar and Dock stay visible); the orb sits in its corner.
         let frame = f ? screenFrame() : orbFrame()
-        close.setFrameOrigin(NSPoint(x: 18, y: frame.height - 40))
-        panel.level = f ? .floating : .statusBar
-        (glass as? NSGlassEffectView)?.cornerRadius = f ? 18 : Self.orbSize.width / 2
-        panel.orderFrontRegardless()
-        if f { panel.makeKey() }
-        NSAnimationContext.runAnimationGroup { c in
-            c.duration = 0.25
-            panel.animator().setFrame(frame, display: true)
-        }
+        // Fade, swap, fade back: resizing a live web page frame by frame looked choppy.
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = 0.12
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [self] in
+            panel.setFrame(frame, display: true)
+            close.setFrameOrigin(NSPoint(x: 18, y: frame.height - 40))
+            quit.setFrameOrigin(NSPoint(x: 48, y: frame.height - 40))
+            panel.level = f ? .floating : .statusBar
+            (glass as? NSGlassEffectView)?.cornerRadius = f ? 18 : Self.orbSize.width / 2
+            js("ultron.setMode('\(f ? "full" : "orb")')")
+            panel.orderFrontRegardless()
+            if f { panel.makeKey() }
+            NSAnimationContext.runAnimationGroup { c in
+                c.duration = 0.22
+                c.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().alphaValue = 1
+            }
+        })
     }
 
     func setMic(_ on: Bool) {

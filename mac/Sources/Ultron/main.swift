@@ -14,7 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: key)
             i.target = self; menu.addItem(i); return i
         }
-        talk = add("Talk (⌥ Space)", #selector(toggleMic))
+        talk = add("Mic: ⌥ Space", #selector(noop))  // the hotkey is the only way to turn the mic on
+        talk.isEnabled = false
         presence = add("Show presence", #selector(togglePanel))
         corner = add("Orb at top", #selector(toggleCorner))
         mute = add("Mute", #selector(muteMic))
@@ -24,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = add("Open log", #selector(openLog))
         login = add("Start at login", #selector(toggleLogin))
         menu.addItem(.separator())
-        _ = add("Quit", #selector(NSApplication.terminate(_:)), "q")
+        _ = add("Close Ultron", #selector(NSApplication.terminate(_:)), "q")
         item.menu = menu
 
         Hotkey.register()
@@ -53,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ n: Notification) { backend.note("app quitting"); backend.stop() }
 
     // MARK: actions
-    @objc func toggleMic() { orb.setMic(!orb.page.mic); if orb.page.mic { orb.show() } }
+    @objc func noop() {}
     @objc func muteMic() { orb.setMic(false) }
     @objc func toggleCorner() { orb.atTop.toggle() }
     @objc func togglePanel() { orb.visible ? orb.hide() : orb.show() }
@@ -72,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         presence.title = orb.visible ? "Hide" : "Show presence"
         corner.state = orb.atTop ? .on : .off
         mute.isEnabled = orb.page.mic
-        talk.state = orb.page.mic ? .on : .off
+        talk.title = orb.page.mic ? "Mic on (⌥ Space)" : "Mic off: ⌥ Space to talk"
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         let down = backend.status == .stopped || backend.status == .failed
         startStop.title = down ? "Start Ultron" : "Stop Ultron"

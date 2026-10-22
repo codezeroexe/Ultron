@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.6-alpha
+## Where we are now: 0.6.2-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -132,7 +132,9 @@ Size: about one to two build sessions after 0.3.1.
 - Full mode fills the screen, has a close button (top left), and shrinks back to the orb when the user switches to another app or clicks elsewhere.
 - Voice: "go to full screen", "full screen" expand; "close", "exit full screen", "go back" collapse.
 
-### 0.6.2-alpha: Quick actions on the Mac (no Claude)
+### 0.6.2-alpha: Quick actions on the Mac (no Claude) — shipped 2026-10-22
+Status: built (parser and actions by a Sonnet subagent, reviewed). Live: "what's the volume?" was answered 0.8 s after the sentence ended, with no talker and no Claude; volume set/up/down tested and restored. Brightness uses a small DisplayServices tool built with the app (`mac/build/ultron-brightness`), because the Homebrew `brightness` tool can't read this Mac's display. Plain "mute" now mutes the volume; "mute yourself" still puts Ultron to sleep. Not yet tried live: dark/light mode (macOS asks once), brightness changes, media, opening apps, screen off.
+Also in this version (orb feedback): the orb is 120 pt; full screen fades in and out instead of resizing a live page frame by frame; the mic turns on only with ⌥ Space and the hardware is really off otherwise (no orange dot), the Space key and the menu's Talk item no longer touch it; a Close Ultron button in full mode and "Close Ultron" in the menu quit the app and the backend.
 Goal: on-device commands happen in under a second, without sending a unit.
 
 How:

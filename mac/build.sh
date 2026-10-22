@@ -4,6 +4,8 @@ set -e
 cd "$(dirname "$0")"
 REPO="$(cd .. && pwd)"
 swift build -c release
+mkdir -p build
+swiftc -O tools/brightness.swift -o build/ultron-brightness  # used by the backend's quick actions
 APP=build/Ultron.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
