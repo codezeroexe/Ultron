@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = add("Open log", #selector(openLog))
         login = add("Start at login", #selector(toggleLogin))
         menu.addItem(.separator())
-        _ = add("Close Ultron", #selector(NSApplication.terminate(_:)), "q")
+        add("Close Ultron", #selector(NSApplication.terminate(_:)), "q").target = NSApp  // NSApp, not self: self has no terminate, so the item was greyed out
         item.menu = menu
 
         let hk = Hotkey.register()
