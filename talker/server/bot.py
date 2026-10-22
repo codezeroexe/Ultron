@@ -17,8 +17,12 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import json
 import subprocess
+import time
 from pipecat_ai_small_webrtc_prebuilt.frontend import SmallWebRTCPrebuiltUI
 from pipecat.observers.loggers.user_bot_latency_log_observer import UserBotLatencyLogObserver
+from pipecat.observers.base_observer import BaseObserver
+from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame,
+                                   UserStartedSpeakingFrame, UserStoppedSpeakingFrame, VADUserStoppedSpeakingFrame)
 from loguru import logger
 
 from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
@@ -56,10 +60,62 @@ SYSTEM_INSTRUCTION = (Path(__file__).parent.parent / "persona.md").read_text()
 TTS_MODEL = os.getenv("ULTRON_TTS", "mlx-community/Kokoro-82M-bf16")  # v1d + mood tags; Qwen3 clone was too slow on the Air (choppy)
 VOICE = os.getenv("ULTRON_VOICE", "am_michael,am_onyx")  # Kokoro only
 STT_MODEL = os.getenv("ULTRON_STT", "mlx-community/whisper-small-mlx")  # 0.24 s/turn vs 1.0 s for large-v3-turbo, same accuracy in tests
+VAD_STOP = 0.2  # silence before VAD calls the end of speech
 LLM_URL = os.getenv("ULTRON_LLM_URL", "http://127.0.0.1:8080/v1")  # llama-server started by run.sh
 
-# Reply-time log: one line per turn, user stopped speaking -> bot started speaking.
-logger.add(Path(__file__).parent / "latency.log", filter=lambda r: "LATENCY" in r["message"], level="DEBUG")
+# Reply-time log: one line per turn, user stopped speaking -> bot started speaking, plus a per-stage TURN line.
+logger.add(Path(__file__).parent / "latency.log", filter=lambda r: "LATENCY" in r["message"] or r["message"].startswith("TURN"), level="DEBUG")
+
+
+class StageTimer(BaseObserver):
+    """One TURN line per reply: where the time between the user going quiet and Ultron's first sound goes.
+    end = last VAD speech end (VAD fires stop_secs after real silence) · turn = Smart Turn decided ·
+    stt = transcript ready · llm = first talker token · tts = first audio rendered · out = audio starts playing."""
+
+    def __init__(self, vad_stop_secs):
+        super().__init__()
+        self.vad_stop_secs, self.seen, self.t = vad_stop_secs, set(), {}
+        self.bot_speaking, self.cut_at = False, None
+
+    async def on_push_frame(self, data):
+        f, now = data.frame, time.monotonic()
+        if f.id in self.seen:  # observers see a frame at every hop; keep the first
+            return
+        self.seen.add(f.id)
+        if len(self.seen) > 5000:
+            self.seen.clear()
+        t = self.t
+        if isinstance(f, VADUserStoppedSpeakingFrame):
+            t.clear()
+            t["end"] = now - self.vad_stop_secs
+        elif isinstance(f, UserStartedSpeakingFrame):
+            t.clear()
+            if self.bot_speaking:
+                self.cut_at = now  # user talked over Ultron: time until his audio stops
+        elif isinstance(f, BotStoppedSpeakingFrame):
+            self.bot_speaking = False
+            if self.cut_at:
+                logger.info(f"TURN interrupt stop {now - self.cut_at:.2f}s")
+                self.cut_at = None
+        elif isinstance(f, UserStoppedSpeakingFrame) and "end" in t:
+            t["turn"] = now
+        elif isinstance(f, TranscriptionFrame) and "turn" in t and "stt" not in t:
+            t["stt"] = now
+        elif isinstance(f, LLMTextFrame) and "stt" in t and "llm" not in t:
+            t["llm"] = now
+        elif isinstance(f, TTSAudioRawFrame) and "llm" in t and "tts" not in t:
+            t["tts"] = now
+        elif isinstance(f, BotStartedSpeakingFrame) and not self.bot_speaking and "tts" not in t:
+            self.bot_speaking = True
+        elif isinstance(f, BotStartedSpeakingFrame) and "tts" in t:
+            self.bot_speaking = True
+            t["out"] = now
+            keys, prev, parts = ["end", "turn", "stt", "llm", "tts", "out"], t["end"], []
+            for k in keys[1:]:
+                parts.append(f"{k} {t[k] - prev:.2f}")
+                prev = t[k]
+            logger.info(f"TURN total {t['out'] - t['end']:.2f}s | " + " | ".join(parts))
+            t.clear()
 
 
 async def run_bot(webrtc_connection):
@@ -68,11 +124,12 @@ async def run_bot(webrtc_connection):
         params=TransportParams(
             audio_in_enabled=True,
             audio_out_enabled=True,
-            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.2)),
+            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=VAD_STOP)),
             turn_analyzer=LocalSmartTurnAnalyzerV2(
                 smart_turn_model_path="",  # Download from HuggingFace
-                # Max silence when Smart Turn thinks you are mid-sentence (default 3 s felt like a stall).
-                params=SmartTurnParams(stop_secs=1.5),
+                # Max silence when Smart Turn thinks you are mid-sentence (default 3 s felt like a stall; 1.5 s still added
+                # whole seconds to some live turns).
+                params=SmartTurnParams(stop_secs=1.0),
             ),
         ),
     )
@@ -142,7 +199,7 @@ async def run_bot(webrtc_connection):
             enable_metrics=True,
             enable_usage_metrics=True,
         ),
-        observers=[RTVIObserver(rtvi), UserBotLatencyLogObserver()],
+        observers=[RTVIObserver(rtvi), UserBotLatencyLogObserver(), StageTimer(VAD_STOP)],
         idle_timeout_secs=None,  # an assistant left open shouldn't hang up after 5 min of silence
     )
 

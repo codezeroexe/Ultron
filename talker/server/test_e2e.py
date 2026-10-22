@@ -1,12 +1,16 @@
-"""End-to-end check without a human: a fake client speaks a recorded request to the running bot over WebRTC,
-then waits for the task to start, finish and be reported back.
-Run with Ultron running: uv run python test_e2e.py path/to/request.wav [seconds]"""
+"""End-to-end checks without a human, against the running bot over WebRTC.
+Task: a fake client speaks a recorded request, then waits for the task to start, finish and be reported back.
+    uv run python test_e2e.py path/to/request.wav [seconds]
+Speed: speaks five questions (macOS `say`), cutting in on one reply, then checks latency.log:
+median reply under LIMIT s, and Ultron's audio stops within 0.3 s when talked over.
+    uv run python test_e2e.py --speed [limit]"""
 import asyncio
 import json
 import sys
 import time
 import urllib.request
 import uuid
+from pathlib import Path
 
 from aiortc import RTCPeerConnection, RTCSessionDescription
 from aiortc.contrib.media import MediaBlackhole, MediaPlayer
@@ -68,5 +72,50 @@ async def main(wav, secs):
     print("check ok")
 
 
+QUESTIONS = ["How are you doing today?", "What do you think about humans?", "Give me one tip to stay focused.",
+             "Why is the sky blue?", "Tell me a short joke."]
+CUT_IN = 1  # this question's reply gets talked over: the next question starts 2.5 s after it, mid-reply
+LOG = Path(__file__).parent / "latency.log"
+
+
+def speed_wav(path):
+    """The questions, each followed by room for the reply; one gap is short so the next question interrupts."""
+    import subprocess, tempfile, wave
+    out = wave.open(str(path), "wb")
+    out.setnchannels(1), out.setsampwidth(2), out.setframerate(16000)
+    out.writeframes(b"\0\0" * 16000 * 3)
+    with tempfile.TemporaryDirectory() as d:
+        for i, q in enumerate(QUESTIONS):
+            f = f"{d}/q{i}.wav"
+            subprocess.run(["say", "-o", f, "--data-format=LEI16@16000", q], check=True)
+            w = wave.open(f)
+            out.writeframes(w.readframes(w.getnframes()))
+            out.writeframes(b"\0\0" * int(16000 * (2.5 if i == CUT_IN else 9)))
+    out.close()
+
+
+async def speed(limit):
+    import re, statistics, tempfile
+    start = LOG.stat().st_size if LOG.exists() else 0
+    with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+        speed_wav(f.name)
+        try:
+            await main(f.name, 60)
+        except AssertionError:
+            pass  # no task expected here; the task checks don't apply
+    lines = LOG.read_text()[start:].splitlines()
+    totals = [float(m.group(1)) for l in lines if (m := re.search(r"TURN total ([\d.]+)s", l))]
+    cuts = [float(m.group(1)) for l in lines if (m := re.search(r"TURN interrupt stop ([\d.]+)s", l))]
+    print("reply times:", totals, "| interrupt stops:", cuts)
+    assert len(totals) >= len(QUESTIONS) - 1, f"only {len(totals)} replies timed"
+    med = statistics.median(totals)
+    assert med <= limit, f"median reply {med:.2f}s is over {limit}s"
+    assert cuts and max(cuts) <= 0.3, f"talking over Ultron didn't stop him within 0.3 s: {cuts}"
+    print(f"check ok (median {med:.2f}s)")
+
+
 if __name__ == "__main__":
-    asyncio.run(main(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 150))
+    if sys.argv[1] == "--speed":
+        asyncio.run(speed(float(sys.argv[2]) if len(sys.argv) > 2 else 2.0))
+    else:
+        asyncio.run(main(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 150))

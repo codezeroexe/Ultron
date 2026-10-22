@@ -168,4 +168,4 @@ Update (same day): Claude is the builder, not the user. Build goes from 5 to 7, 
 - Open: browser client untested with a real mic (the built-in pane blocks microphones); tasks are cancelled when the client disconnects.
 
 ### Roadmap (2026-10-22)
-- The versioned plan (0.4-alpha to 1.0, with M4 as 0.6-alpha, then 1.x and 2.x) lives in `ROADMAP.md`. Current version: 0.4-alpha.
+- The versioned plan (0.4-alpha to 1.0, with M4 as 0.6-alpha, then 1.x and 2.x) lives in `ROADMAP.md`. Current version: 0.5-alpha.

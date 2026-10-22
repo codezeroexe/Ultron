@@ -21,7 +21,7 @@ Rules:
 - After 1.0, there is no last version. New ideas go into the **Ideas** list at the bottom, then get a version when they are picked.
 - Each shipped version gets a line in the **Changelog** and a git tag (`v0.4.0-alpha`, `v1.0.0`, `v1.1.0` ...).
 
-## Where we are now: 0.4-alpha
+## Where we are now: 0.5-alpha
 
 | Version | What | Status |
 |---|---|---|
@@ -31,7 +31,7 @@ Rules:
 | 0.3.1-alpha | Fixes before M4: clean voice (acting layer removed, light robot and room colour, flat delivery), task announcements, caption sync, and orb heat fixes (orb redraws capped by state: 8/s idle, 15/s listening, 20/s task, 30/s speaking, down from 60/s always; audio meter 60 to 30 Hz). | Done. Not yet checked live on the Mac for heat. WebGL drawing deferred: only if it still runs warm. |
 
 Known problems right now:
-- Reply time averages **4.2 s** (min 2.5 s, max 8.5 s) in the last live log. It was 1.38 s before voice v7/v8 and M3. Target is under 1 s.
+- Reply time: median 1.52 s on the speed check (was 4.2 s average live). Target is under 1 s.
 - Tasks are cancelled when the browser disconnects, and the result is lost (fixed in 0.6, M4).
 - The worker sometimes picks up the global CLAUDE.md writing style (caveman). `--setting-sources project` does not stop it.
 - Starting Ultron means running `talker/run.sh` from a terminal (fixed in 0.6, M4).
@@ -87,8 +87,10 @@ Done when: a weather question runs on Haiku with no prompt; a big request makes 
 
 Size: about one build session. Files: `ask.sh`, `worker.md`, `tasks.py`, `taskmarker.py`, `persona.md`, `ui/index.html`.
 
-### 0.5-alpha: Speed
+### 0.5-alpha: Speed — shipped 2026-10-22, target not yet met
 Goal: reply time back under 1 s.
+
+Status: median **1.52 s** on the recorded-voice speed check (was 4.2 s average live); interruptions stop his voice at once. Per-stage timing (`TURN` lines in `latency.log`) shows the floor on this Mac: VAD 0.2 + speech-to-text 0.25 + first talker word 0.23 + finishing the first sentence and rendering it 0.4-1.0 s, where Kokoro runs about twice as slow live because it shares the graphics chip with the talker. Done: per-stage timer, persona opens every reply with a one-to-four-word sentence, Smart Turn max wait 1.5 s to 1.0 s, `test_e2e.py --speed` (fails over 2.0 s median or a slow interruption). Not done: `whisper-small.en` (480 MB download for about 0.05 s). Paths to under 1 s, for later: start speaking after the first few words instead of the first full sentence; a smaller talker; or the cloud talker fallback.
 
 Work:
 - Per-stage timing in `bot.py`: VAD end, STT done, LLM first token, first TTS audio. One line per turn in `latency.log`.
