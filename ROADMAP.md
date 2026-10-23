@@ -248,6 +248,14 @@ Plan: `plans/0.7.2-bubble.md`.
 
 Next session: the two checks above, then the speed pass (median reply under 1 s) before 0.8-beta.
 
+### Speed pass: stack checks (measure first, switch only if it wins)
+Each check runs `test_e2e.py --speed` and the `TURN` stage timings before and after. Keep a change only if the median drops or nothing else gets worse.
+- [ ] Streaming speech-to-text (for example Parakeet on MLX) instead of whisper-small: transcribes while you speak instead of after. Likely the biggest win (speech-to-text is about 0.25 s per turn today). Check accuracy on the same recordings.
+- [ ] Smart Turn v2 to the newer version: smaller and faster at noticing you've finished. Cheap swap; check it doesn't cut people off.
+- [ ] Newer small talker models against Gemma: time to first word, and how reliably it writes task markers (`test_e2e.py` marker cases). Config change only.
+- [ ] Orb cost in the real app with the new hologram orbs and a personality switch: CPU and graphics chip use, and the speed check with the app open (2.76 s median in 0.6, versus 1.2-1.8 s without). Move to WebGL only if it runs hot.
+- [ ] Pipecat upgrade from the pinned 0.0.8x: only if one of the checks above needs it (better interruptions and turn detection come with it). Its API changes often, so budget rework and rerun every self-test.
+
 ### 0.7.3-alpha: Google and device control (planned)
 
 **Google, through Claude's connectors**
