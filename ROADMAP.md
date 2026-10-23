@@ -299,6 +299,23 @@ With the mic on, Ultron hears everything, so talking to someone else in the room
 - Text input as a second way in (full view and bubble); voice stays the main one. Typed text never answers a voice approval.
 - Done when: a second person, or the user talking to them, gets no answer; follow-ups work without the name; listen-only stays silent for 5 minutes of room talk; a typed request starts a unit.
 
+### 0.7.6-alpha: Local Legion, part 1: your data and helpers on the Mac (planned)
+The user's direction (2026-10-23): minimise Claude; anything that can run locally ships as an app update. Plan: `plans/local-first.md`.
+- Read your data from macOS itself, no connector: Calendar and Reminders, Mail, Contacts, Notes, files (Spotlight).
+- Everyday helpers, offline: timers and alarms, maths and conversions, dictionary, on-device translation, clipboard, Music, screen text.
+- Light internet without Claude: weather (Open-Meteo), news (RSS), commute time (Apple Maps), self-hosted search (SearXNG), read a web page.
+- A tool registry: one entry per tool, so new tools are ordinary updates.
+- Done when: next meeting, reminders, file search, weather and maths all answer without Claude.
+
+### 0.7.7-alpha: Local Legion, part 2: local router, local units, scripts (planned)
+Plan: `plans/local-first.md`.
+- Router: a small decision model picks the rung (quick action, local tool, local unit, saved script, Claude tier) with a probability. Benchmark Laya and Arch-Router against the talker deciding; low confidence goes up a rung.
+- Local units: a short agent loop on the local model over the tool registry, under the same Strings rules (reused from `strings.py`, bypass suite run against it).
+- Scripts written by Claude: a repeated job is turned into a saved script once, then runs with no model.
+- Morning briefing and the 4-a-day digest built from local sources (moves that part of 1.3 here).
+- Done when: the briefing and digest run with Claude off, and stats show the share answered locally.
+- Claude stays for: multi-file coding, multi-step research, multi-step app control, writing those scripts.
+
 ### 0.8-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
 
@@ -333,7 +350,7 @@ The user's idea (2026-10-23): memory in general, not per session. Plan: `plans/1
 - Ultron learns the user like a person would: name, work, age, people, places, habits and preferences, from normal conversation, without "remember this".
 - A cheap background unit reads each conversation and proposes new or changed facts; repeats raise confidence, contradictions replace.
 - Notices habits (same request at similar times) and offers to turn them into routines; never without a yes.
-- Saves how repeated jobs were done as playbooks, so the next unit is faster and can run on a cheaper model.
+- Repeated jobs become scripts written once by Claude (0.7.7), then run with no model. Fact extraction runs on the local model overnight.
 - Local plain files; never stores passwords, card numbers or codes; "what do you know about me", "forget that", wipe and export.
 - Done when: something said one day is used correctly the next, and a repeated job runs faster the second time.
 
