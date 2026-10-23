@@ -171,7 +171,7 @@ function draw() {
     <div class="uname">Unit ${x.id} <span style="color:var(--dim);font-size:11px">· unit · haiku · ${ago(x.at)}</span></div><div class="ustat">${STAT[x.status]}</div>
     <div class="ubrief">${x.brief}</div>
     ${x.steps.length && x.status === "running" ? `<div class="uchat"><i>›</i> ${x.steps.at(-1)[0]}: ${x.steps.at(-1)[1]}</div>` : ""}
-    ${x.ask ? `<div class="ask">Wants to: ${x.ask} · answer in the Mac dialog</div>` : ""}
+    ${x.ask ? `<div class="ask">Wants to: ${x.ask} · say yes or tap Allow</div>` : ""}
     ${x.status === "running" || x.status === "needs" ? `<div class="bar"><b style="width:${Math.min(100, x.n / x.max * 100)}%"></b></div>` : ""}</div>`).join("")
     : `<div style="color:var(--dim)">No units out.</div>`;
   const COL = { allow: "#6c6c70", approved: "var(--blue)", deny: "#E24B4A", wait: "var(--blue)" };

@@ -24,20 +24,20 @@ And because an assistant that can touch your computer should never act behind yo
 
 <table>
 <tr>
-<td width="62%"><img src="docs/media/full-view.png" alt="The full view: the orb, the conversation, the units at work, and every step they took"></td>
+<td width="62%"><img src="docs/media/full-view.webp" alt="The full view: the orb, the conversation, the units at work, and every step they took"></td>
 <td><b>The full view</b> (⌥ ⇧ Space)<br><br>The orb in the middle, the conversation underneath, and on the right: which units are out and what they're doing, every step they took (and whether you had to approve it), and the quick changes Ultron made to your Mac.<br><br><sub>Shown with demo data.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/media/bubble.gif" alt="The mini orb with its caption bubble, then a permission request answered by voice"></td>
+<td><img src="docs/media/bubble.webp" alt="The mini orb with its caption bubble, then a permission request answered by voice"></td>
 <td><b>The mini orb</b><br><br>Most of the time Ultron is just this small orb. What it says appears beside it, word by word as it speaks. When a unit needs permission, the same bubble becomes the question.</td>
 </tr>
 <tr>
-<td align="center"><img src="docs/media/legion.gif" alt="The orb with units out: amber patches and satellites" width="300"></td>
+<td align="center"><img src="docs/media/legion.webp" alt="The orb with units out: amber patches and satellites" width="300"></td>
 <td><b>The Legion on the orb</b><br><br>Each unit shows up as an amber patch on the globe with a satellite circling it. It turns blue when it's waiting for you, flashes and sinks into the core when it's done, and breaks off grey if it fails or you said no.</td>
 </tr>
 <tr>
-<td><img src="docs/media/permission.png" alt="A permission request beside the orb"></td>
-<td><b>Asking first</b><br><br>Who's asking, what it wants to do, and the exact detail. Deny, allow once, or (for low-risk kinds of things) always allow. No answer within two minutes means no.</td>
+<td><img src="docs/media/permission.webp" alt="A unit asks to delete files; the answer is no"></td>
+<td><b>Asking first</b><br><br>Who's asking, what it wants to do, and the exact detail. Deny, allow once, or (for low-risk kinds of things) always allow. No answer within two minutes means no. Deleting files asks every time; here the answer is no, and the unit stands down.</td>
 </tr>
 </table>
 
