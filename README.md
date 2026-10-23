@@ -97,13 +97,17 @@ Nothing here is final. Versions are themes, and they move when something more us
 - **0.8-beta:** two weeks of real daily use. It has to earn its place: used most days, fast, zero risky actions without approval, and cheap.
 - **1.0:** shipped when it passes that test.
 
+**Very soon**
+- **0.7.3 Google:** "summarise my inbox", "what's on tomorrow". Units already reach Gmail and Calendar through Claude's connectors; this teaches Ultron to use them.
+
 **After 1.0**
-- **1.1 Google:** email and calendar ("summarise my inbox", "what's on tomorrow").
-- **1.2 Phone:** approve requests from your phone; "Hey Siri, Ultron".
-- **1.3 Memory:** remembers what you told it yesterday.
-- **1.4 Briefings:** a morning briefing in Ultron's voice.
-- **1.5 Text and stats:** type instead of talk; usage stats.
-- **2.x:** works without headphones, controls more of the Mac, faster listening, a custom voice, and keeps running when something crashes.
+
+Anything a Claude connector already does is just a unit away. What's left is what only Ultron can do:
+- **1.1 Phone:** approve requests from your phone; "Hey Siri, Ultron".
+- **1.2 Memory:** remembers what you told it yesterday.
+- **1.3 Briefings:** a morning briefing, spoken in Ultron's voice.
+- **1.4 Text and stats:** type instead of talk; usage stats.
+- **2.x:** works without headphones, lets units drive Mac apps, faster listening, a custom voice, and keeps running when something crashes.
 
 The detailed plan lives in [ROADMAP.md](ROADMAP.md).
 

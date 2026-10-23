@@ -2,7 +2,7 @@
 
 A living plan. Nothing here is ever final: any stage can be reopened, split, reordered or rewritten, and new versions get added whenever there is something worth improving. Update this file whenever the plan changes.
 
-Last updated: 2026-10-22
+Last updated: 2026-10-23
 
 ## How versions work
 
@@ -36,7 +36,7 @@ Known problems right now:
 - The worker sometimes picks up the global CLAUDE.md writing style (caveman). `--setting-sources project` does not stop it.
 - Starting Ultron means running `talker/run.sh` from a terminal (fixed in 0.6, M4).
 - The orb ran hot when left on screen (redraws cut in 0.3.1; confirm live).
-- Email and calendar are not connected.
+- Email and calendar: units reach them through the claude.ai connectors; the talker learns to use them in 0.7.3.
 
 ---
 
@@ -248,6 +248,13 @@ Plan: `plans/0.7.2-bubble.md`.
 
 Next session: the two checks above, then the speed pass (median reply under 1 s) before 0.8-beta.
 
+### 0.7.3-alpha: Google, through Claude's connectors (planned)
+Units already reach Gmail and Google Calendar through the claude.ai connectors (checked 2026-10-23: a Haiku unit read tomorrow's calendar for under 1 cent). The Strings gate already lets reads, searches and drafts through and asks before sends, invites and new events.
+- Tell the talker it can do email and calendar, so "what's on tomorrow" or "summarise my inbox" becomes a unit instead of "I can't".
+- Pass the unit's name for connector calls too (today a direct test logs as "Ultron").
+- Bypass suite: sends, deletes, invites and event changes on Gmail and Calendar always ask, never remembered.
+- Done when: "summarise my inbox" and "what's on tomorrow" work by voice, and "reply to X" brings up a permission request.
+
 ### 0.8-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
 
@@ -270,34 +277,30 @@ What v1 is: a voice assistant in the Mac menu bar that floats over everything, w
 
 ## After 1.0
 
-### 1.1: Google
-- Gmail and Calendar for the worker (claude.ai connectors if the CLI sees them, otherwise google_workspace_mcp).
-- Sends, deletes and invites always go through the Strings gate.
-- Done when: "summarise my inbox" and "what's on tomorrow" work, and "reply to X" opens the approval dialog.
+Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything a connector can do is a unit away, through the Strings gate, and needs no version of its own.
 
-### 1.2: Phone
-- Approvals on the phone (ntfy or Telegram; check terms first), so the Mac doesn't need attending.
+### 1.1: Phone
+- Approvals on the phone (ntfy or Telegram; check terms first), so the Mac doesn't need attending. The gate is Ultron's own, so no connector covers this.
 - "Hey Siri, Ultron" Shortcut on the iPhone that reaches the Mac.
 - Done when: an approval can be given from the phone while away from the Mac.
 
-### 1.3: Memory
-- Start small: a `notes.md` the talker reads at session start, plus a "remember X" task.
+### 1.2: Memory
+- The talker is the local model, so Claude's own memory doesn't reach it. Start small: a `notes.md` the talker reads at session start, plus a "remember X" task.
 - Grow into the memory ledger: Ultron's remarks grounded in what it knows about the user.
 - Done when: something said one day is used correctly the next.
 
-### 1.4: Briefings
-- A scheduled morning briefing in Ultron's voice: calendar, notable email, weather, open tasks.
+### 1.3: Briefings
+- Gathering is a unit's job (calendar, mail, weather through connectors). Ultron's part: a scheduled run that speaks the result in its voice when the user is at the Mac.
 - Done when: it plays on schedule and the user keeps it on for a week.
 
-### 1.5: Text and stats
+### 1.4: Text and stats
 - A text chat entry point with the same persona and Legion.
 - A usage stats script: days used, median latency, model spend by tier, unapproved risky actions.
 - Done when: a task can be started by text, and the stats script runs on real logs.
 
 ### 2.0: Hands-free Mac
-(The floating overlay moved to 0.6, M4.)
 - Echo cancellation so it works without headphones.
-- Mac control through a Mac MCP (apps, windows, system), gated by Strings.
+- Mac control for units: an Accessibility-based MCP (apps, windows, menus by name), gated by Strings per app. Claude's computer use lives in the desktop app, not in the CLI units, so this stays.
 
 ### 2.1: Faster ears
 - Streaming STT (Parakeet MLX or similar) so text is ready the moment the user stops talking.
@@ -338,3 +341,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.7.1-alpha: read-only actions run without asking, Always allow for low-risk kinds, battery and storage checks, offline handling, distinct unit voice. Orb bubble and full-view rework planned as 0.7.2.
 - 2026-10-22: 0.7.2-alpha: caption and permission bubble beside the orb, permission requests answered in the app by click or voice (macOS dialog only as fallback), reworked full view (conversation, Legion, approvals, Mac chips, status bar), `/api/stats`.
 - 2026-10-22: 0.7.2 fixes: caption box fits its text, no greeting at start. Left: voice approval live test, full view review.
+- 2026-10-23: Google moved up from 1.1 to 0.7.3 (Claude's connectors already reach Gmail and Calendar). Post-1.0 trimmed to what connectors don't cover and renumbered: Phone 1.1, Memory 1.2, Briefings 1.3, Text and stats 1.4.
