@@ -131,6 +131,27 @@ class Orb {
   // Hologram structures in unit-sphere coordinates, made once. hr(n): repeatable random in [0, 1).
   _holoBuild(kind) { const hr = n => { const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); };
     const sph = (lon, lat, r) => [Math.cos(lat) * Math.cos(lon) * r, Math.sin(lat) * r, Math.cos(lat) * Math.sin(lon) * r];
+    if (kind === "holoJarvisFilm") {  // film JARVIS: nested open shells with circuit-board traces (Age of Ultron, 0:01-0:15)
+      const shells = [[.46, .30], [.72, -.19], [1, .12]].map(([r, sp], s) => {
+        const arcs = []; for (let k = 0; k < 7; k++) { const lat = -1.2 + 2.4 * (k + .5) / 7; let a = hr(s * 50 + k) * 6.283;
+          for (let n = 0; n < 3; n++) { const len = .6 + hr(s * 70 + k * 5 + n) * 1.1; arcs.push({ lat, a0: a, a1: a + len }); a += len + .25 + hr(s * 90 + k * 3 + n) * .6; } }
+        const mer = Array.from({ length: 6 }, (_, k) => ({ lon: k / 6 * 3.1416 + hr(s * 30 + k) * .3, b0: -1.3 + hr(s * 40 + k) * .6, b1: .7 + hr(s * 45 + k) * .6 }));
+        const traces = Array.from({ length: s === 2 ? 70 : 34 }, (_, k) => { let lon = hr(s * 300 + k * 1.3) * 6.283, lat = (hr(s * 400 + k * 2.1) - .5) * 2.4; const pts = [[lon, lat]], chips = [];
+          for (let st = 0; st < 2 + Math.floor(hr(s * 500 + k) * 4); st++) { const mv = (hr(s * 600 + k * 9 + st) - .5) * .6; if (st % 2) lat = Math.max(-1.35, Math.min(1.35, lat + mv)); else lon += mv;
+            pts.push([lon, lat]); if (hr(s * 700 + k * 3 + st) > .7) chips.push([lon, lat, .025 + hr(s * 800 + k + st) * .035]); }
+          return { pts, chips }; });
+        return { r, sp, arcs, mer, traces }; });
+      return { shells };
+    }
+    if (kind === "holoUltronFilm") {  // film Ultron/Mind Stone: a churning lumpy membrane, a nucleus with radiating filaments (0:10-0:38)
+      const rings = Array.from({ length: 26 }, (_, k) => ({ a: hr(k * 1.9) * 6.283, b: hr(k * 2.7) * 3.1416, sh: .55 + hr(k * 3.3) * .5 }));
+      const fibers = Array.from({ length: 48 }, (_, k) => { const z = hr(k * 4.1) * 2 - 1, a = hr(k * 5.3) * 6.283, rr = Math.sqrt(1 - z * z);
+        return { d: [Math.cos(a) * rr, z, Math.sin(a) * rr], ph: hr(k * 6.7) * 10, br: .35 + hr(k * 7.9) * .3, bd: (hr(k * 8.3) - .5) * 1.4 }; });
+      const glyphs = Array.from({ length: 150 }, (_, k) => ({ v: [hr(k * 1.1) - .5, hr(k * 2.2) - .5, hr(k * 3.3) - .5].map(u => u * 1.6), ph: hr(k * 4.4) * 6.283, w: 1 + hr(k * 5.5) * 2.5 }));
+      const needles = Array.from({ length: 12 }, (_, k) => ({ a: hr(k * 6.6) * 3.1416, o: (hr(k * 7.7) - .5) * 1.2, ph: hr(k * 8.8) * 6.283 }));
+      const tendrils = Array.from({ length: 7 }, (_, k) => ({ a: hr(k * 9.9) * 6.283, ph: hr(k * 10.1) * 6.283, len: .3 + hr(k * 11.3) * .25 }));
+      return { rings, fibers, glyphs, needles, tendrils, hr };
+    }
     if (kind === "holoJarvis") {
       const rings = Array.from({ length: 8 }, (_, k) => { const segs = []; let a = hr(k * 7) * 6.283;
         while (segs.length < 5) { const len = .5 + hr(k * 31 + segs.length) * 1.2; segs.push([a, a + len]); a += len + .15 + hr(k * 13 + segs.length) * .5; }
@@ -160,7 +181,7 @@ class Orb {
     const at = a => rot([Math.cos(a) * rad, 0, Math.sin(a) * rad], 0, s.tilt, s.tz), q = at(ang), fa = al * (q[2] > 0 ? 1 : .5), lw = R / 240 * L(2.2, 1) * 1.2;
     const hr = n => { const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); }, X = c + q[0], Y = c + q[1];
     x.strokeStyle = col; x.fillStyle = col; x.lineWidth = lw;
-    if (this.core === "holoUltron") {
+    if (this.core.startsWith("holoUltron")) {
       const sd = Math.floor(t * 7 + s.ph * 9), ux = q[0], uy = q[1]; x.globalAlpha = fa * .45; x.beginPath(); x.moveTo(c + ux * .3, c + uy * .3);
       for (let u = 1; u <= 5; u++) { const f = .3 + .7 * u / 5, j = u < 5 ? (hr(sd + u * 3.7) - .5) * R * .07 : 0; x.lineTo(c + ux * f - uy / rad * j, c + uy * f + ux / rad * j); }
       x.stroke(); const v = OV.map(o => rot([o[0] * sr * 2.2, o[1] * sr * 2.2, o[2] * sr * 2.2], t * 1.4 + s.ph, .5, t * .6));
@@ -179,7 +200,7 @@ class Orb {
   resize() {}  // kept for the page: render() sizes its own buffers
   /** Switch personality with that personality's own entrance: Ultron glitches in, JARVIS boots up, FRIDAY swarms in. */
   morph(pal, amb, look) { const o = new Orb(document.createElement("canvas"), this.S); o.theme(pal, amb, look);
-    const fx = o.core === "holoUltron" ? "glitch" : o.core === "holoJarvis" ? "scan" : "swarm"; this.mo = { o, fx, t0: null, D: fx === "swarm" ? 1.9 : 1.6 }; }
+    const fx = o.core.startsWith("holoUltron") ? "glitch" : o.core.startsWith("holoJarvis") ? "scan" : "swarm"; this.mo = { o, fx, t0: null, D: fx === "swarm" ? 1.9 : 1.6 }; }
   draw(t) { this.step(t); const c = this.cv, x = c.getContext("2d"), W = c.width, H = c.height, R = W * this.S; x.clearRect(0, 0, W, H);
     const mo = this.mo; if (!mo) return this.render(x, t, W / 2, H / 2, R, this.detail);
     if (mo.t0 == null) { mo.t0 = t; mo.A = document.createElement("canvas"); mo.B = document.createElement("canvas"); }
@@ -299,6 +320,69 @@ class Orb {
         x.globalAlpha = se * .9 * dep(q[2]); x.beginPath(); x.arc(c + q[0], c + q[1], z, 0, 6.283); x.fill(); }
       circ(R * .99, .22, lw, p[0]); circ(R * .15, .95, lw * 2.2, p[3]); x.setLineDash([R * .03, R * .02]); x.lineDashOffset = -t * R * .05; circ(R * .22, .7, lw * 1.2, p[1]); x.setLineDash([]);
       circ(R * .3, .35, lw, p[0]); arcLit(R * .36);
+    } else if (co === "holoJarvisFilm") {  // film JARVIS: nested see-through shells turning at their own speeds about the vertical axis, PCB traces, a stream off one side, no flicker
+      const H = this._holo && this._holo.k === co ? this._holo : (this._holo = { k: co, ...this._holoBuild(co) }), lw = R / 230 * L(2.2, 1), tx = .28, dep = z => clamp(z / R * .5 + .5);
+      const br = (.9 + .1 * Math.sin(t * 6.283 * .22)) * (1 + e * .25), sk = m.sp * (1 + K * 2.2);  // slow breathing (< 0.6 Hz), thinking spins faster
+      const S2 = (lon, lat, r, a) => rot([Math.cos(lat) * Math.cos(lon) * r * R, Math.sin(lat) * r * R, Math.cos(lat) * Math.sin(lon) * r * R], a, tx);
+      H.shells.forEach((sh, s) => { const a = t * sh.sp * sk, wt = [.55, .75, 1][s] * br;
+        x.strokeStyle = s === 2 ? p[1] : p[0]; x.lineWidth = lw * (s === 2 ? 1.2 : 1);
+        for (const g of sh.arcs) { const q0 = S2(g.a0, g.lat, sh.r, a); x.globalAlpha = se * wt * (.12 + .55 * dep(q0[2])); x.beginPath();
+          for (let u = 0; u <= 16; u++) { const q = S2(g.a0 + (g.a1 - g.a0) * u / 16, g.lat, sh.r, a); u ? x.lineTo(c + q[0], c + q[1]) : x.moveTo(c + q[0], c + q[1]); } x.stroke(); }
+        if (d > .3) for (const g of sh.mer) { const q0 = S2(g.lon, 0, sh.r, a); x.globalAlpha = se * wt * (.08 + .35 * dep(q0[2])); x.beginPath();
+          for (let u = 0; u <= 16; u++) { const q = S2(g.lon, g.b0 + (g.b1 - g.b0) * u / 16, sh.r, a); u ? x.lineTo(c + q[0], c + q[1]) : x.moveTo(c + q[0], c + q[1]); } x.stroke(); }
+        const nT = Math.round(L(sh.traces.length * .3, sh.traces.length)); x.lineWidth = lw * .9;
+        for (let k = 0; k < nT; k++) { const tr = sh.traces[k], pts = tr.pts.map(([lo, la]) => S2(lo, la, sh.r * 1.005, a)), al = se * wt * (.1 + .75 * dep(pts[0][2]));
+          x.globalAlpha = al; x.strokeStyle = p[1]; x.beginPath(); pts.forEach((q, u) => u ? x.lineTo(c + q[0], c + q[1]) : x.moveTo(c + q[0], c + q[1])); x.stroke();
+          x.fillStyle = p[3]; const z = lw * 2; for (const q of [pts[0], pts[pts.length - 1]]) x.fillRect(c + q[0] - z / 2, c + q[1] - z / 2, z, z);
+          if (d > .3) for (const [lo, la, cz] of tr.chips) { const q = S2(lo, la, sh.r, a), w2 = cz * R * .55 * (.4 + .6 * dep(q[2])); x.strokeStyle = p[3]; x.globalAlpha = al * .8; x.strokeRect(c + q[0] - w2, c + q[1] - w2 * .6, w2 * 2, w2 * 1.2); } } });
+      // the stream: parallel arcs leaving the left side, data flowing outward along them
+      const nS = Math.round(L(5, 11)); x.lineWidth = lw; x.setLineDash([R * .06, R * .03]); x.lineDashOffset = t * R * .08;
+      for (let i = 0; i < nS; i++) { const yy = (i / (nS - 1) - .5) * .5 + .05, x0 = -Math.sqrt(1 - yy * yy) * R * .98; x.beginPath();
+        for (let u = 0; u <= 20; u++) { const f = u / 20, X = x0 - f * R * (.45 + .1 * Math.sin(i * 1.7)), Y = yy * R * (1 + f * .25) - f * f * R * .06; u ? x.lineTo(c + X, c + Y) : x.moveTo(c + X, c + Y); }
+        const g2 = x.createLinearGradient(c + x0, 0, c + x0 - R * .55, 0); g2.addColorStop(0, p[1]); g2.addColorStop(1, "transparent"); x.strokeStyle = g2; x.globalAlpha = se * .8 * br; x.stroke(); }
+      x.setLineDash([]);
+      // front spiral curl and a bright rim
+      x.strokeStyle = p[3]; x.lineWidth = lw * 1.3; x.globalAlpha = se * .85 * br; x.beginPath();
+      for (let u = 0; u <= 90; u++) { const f = u / 90, a = f * 12.566 + t * .3 * sk, r = R * (.05 + .3 * f); u ? x.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r * .9) : x.moveTo(c + Math.cos(a) * r, c + Math.sin(a) * r * .9); } x.stroke();
+      circ(R * 1.0, .35 * br, lw * 3, p[1]); circ(R * 1.0, .6 * br, lw, p[3]); circ(R * .1, .9, lw * 2, p[3]); arcLit(R * .36);
+    } else if (co === "holoUltronFilm") {  // film Ultron: a lumpy membrane that churns like smoke (no spin), a nucleus that throbs ~1 Hz, filaments that re-route
+      const H = this._holo && this._holo.k === co ? this._holo : (this._holo = { k: co, ...this._holoBuild(co) }), hr = H.hr, lw = R / 240 * L(2.2, 1), dep = z => clamp(z / R * .5 + .5);
+      const tc2 = t * m.sp * (1 + K * 1.5) * (1 + e * .6), hb = Math.sin(t * 6.283) ** 2, amp = .26 + e * .1;  // churn clock, heartbeat (1 Hz)
+      const N = (v, tt) => .5 * Math.sin(2.1 * v[0] + 1.3 * tt + Math.sin(1.7 * v[1] - .9 * tt)) + .3 * Math.sin(2.9 * v[1] - 1.1 * tt + 1.3 * v[2]) + .2 * Math.sin(3.7 * v[2] + 2.3 * v[0] + .7 * tt) + .08 * Math.sin(7 * v[0] + 5 * v[1] + 2 * tt);
+      const rad = v => .78 + amp * N(v, tc2 * .6) + .1 * Math.sin(3 * v[0] + 2 * v[1] + tc2 * .25) * Math.sin(2 * v[2] - v[1] - tc2 * .2) + .015 * hb, V3 = v => rot([v[0] * R, v[1] * R, v[2] * R], .25, .2);
+      const nuc = [0, .2, .1];
+      // membrane: many differently tilted loops on the displaced surface
+      const nR = Math.round(L(9, H.rings.length));
+      for (let k = 0; k < nR; k++) { const g = H.rings[k], pts = [];
+        for (let u = 0; u <= 84; u++) { const a = u / 84 * 6.283, dv = rot([Math.cos(a), Math.sin(a), 0], g.a, g.b), r = rad(dv) * (k % 3 ? 1 : .86); pts.push(V3(dv.map(c2 => c2 * r))); }
+        x.lineWidth = lw * (k % 4 ? .8 : 1.2); x.strokeStyle = k % 4 ? p[0] : p[1];
+        for (let u = 0; u < 84; u += 7) { x.globalAlpha = se * g.sh * (.12 + .6 * dep(pts[u + 3][2])); x.beginPath(); x.moveTo(c + pts[u][0], c + pts[u][1]); for (let v = u + 1; v <= u + 7; v++) x.lineTo(c + pts[v][0], c + pts[v][1]); x.stroke(); } }
+      // tendrils crawling out past the edge
+      if (d > .3) H.tendrils.forEach(td => { x.beginPath(); for (let u = 0; u <= 14; u++) { const f = u / 14, a = td.a + .35 * Math.sin(f * 4 + tc2 * .8 + td.ph), dv = [Math.cos(a), Math.sin(a) * .9, .3 * Math.sin(f * 3 + td.ph)], r = rad(dv) + f * td.len, q = V3(dv.map(c2 => c2 * r)); u ? x.lineTo(c + q[0], c + q[1]) : x.moveTo(c + q[0], c + q[1]); }
+        x.globalAlpha = se * .35; x.strokeStyle = p[1]; x.lineWidth = lw * .8; x.stroke(); });
+      // long straight light needles
+      if (d > .3) H.needles.forEach(nd => { const a = nd.a + Math.sin(tc2 * .2 + nd.ph) * .15, cx2 = Math.cos(a + 1.57) * nd.o * R * .5, cy2 = Math.sin(a + 1.57) * nd.o * R * .5, l = R * .85;
+        x.globalAlpha = se * (.1 + .12 * Math.sin(tc2 * .5 + nd.ph)); x.strokeStyle = p[1]; x.lineWidth = lw * .6; x.beginPath(); x.moveTo(c + cx2 - Math.cos(a) * l, c + cy2 - Math.sin(a) * l); x.lineTo(c + cx2 + Math.cos(a) * l, c + cy2 + Math.sin(a) * l); x.stroke(); });
+      // filaments from the nucleus to the membrane; each re-routes by blending between two random paths
+      const nF = Math.round(L(18, H.fibers.length));
+      for (let k = 0; k < nF; k++) { const f = H.fibers[k], ph = tc2 * .5 + f.ph, s0 = Math.floor(ph), bl = ph - s0, sm = bl * bl * (3 - 2 * bl), end = rad(f.d) * .97, path = [];
+        for (let u = 0; u <= 8; u++) { const fr = u / 8, jt = u && u < 8 ? ((hr(s0 * 13 + k * 7 + u) - .5) * (1 - sm) + (hr((s0 + 1) * 13 + k * 7 + u) - .5) * sm) * .22 * (1 + K) : 0;
+          path.push(V3([nuc[0] + (f.d[0] * end - nuc[0]) * fr + jt * f.d[1], nuc[1] + (f.d[1] * end - nuc[1]) * fr - jt * f.d[0], nuc[2] + (f.d[2] * end - nuc[2]) * fr + jt])); }
+        const fl = .55 + .45 * Math.sin(t * 2.1 + f.ph * 3);
+        x.globalAlpha = se * (.2 + .55 * fl) * (1 + e * .6) * (.4 + .6 * dep(path[8][2])); x.strokeStyle = k % 4 ? p[1] : p[3]; x.lineWidth = lw * (k % 4 ? .9 : 1.4);
+        x.beginPath(); path.forEach((q, u) => u ? x.lineTo(c + q[0], c + q[1]) : x.moveTo(c + q[0], c + q[1])); x.stroke();
+        if (d > .3) { const m0 = Math.floor(8 * f.br), b0 = path[m0], bd = [f.d[0] + f.bd * f.d[1], f.d[1] - f.bd * f.d[0], f.d[2]], bq = V3(bd.map(c2 => c2 * end * .8));
+          x.globalAlpha *= .6; x.lineWidth = lw * .7; x.beginPath(); x.moveTo(c + b0[0], c + b0[1]); x.lineTo(c + (b0[0] + bq[0]) / 2 + (hr(s0 + k) - .5) * R * .05, c + (b0[1] + bq[1]) / 2); x.lineTo(c + bq[0], c + bq[1]); x.stroke(); } }
+      // data glyphs drifting with the churn
+      const nG = Math.round(L(40, H.glyphs.length)); x.fillStyle = p[1];
+      for (let k = 0; k < nG; k++) { const gq = H.glyphs[k], v = [gq.v[0] + .08 * Math.sin(tc2 * .4 + gq.ph), gq.v[1] + .08 * Math.cos(tc2 * .33 + gq.ph), gq.v[2]], n = Math.hypot(...v) || 1, rr = Math.min(n, rad(v.map(u => u / n)) * .95), q = V3(v.map(u => u / n * rr));
+        x.globalAlpha = se * (.15 + .5 * dep(q[2])); const z = lw * gq.w; x.fillRect(c + q[0] - z, c + q[1] - z * .4, z * 2, z * .8); }
+      // nucleus: a soft heartbeat with a little sparkle
+      const nq = V3(nuc), nr = R * (.055 + .02 * hb + e * .04);
+      let g3 = x.createRadialGradient(c + nq[0], c + nq[1], 0, c + nq[0], c + nq[1], nr * 2.6); g3.addColorStop(0, "#FFFFFF"); g3.addColorStop(.25, p[3]); g3.addColorStop(.55, p[0] + "88"); g3.addColorStop(1, "transparent");
+      x.globalAlpha = se * (.7 + .3 * hb); x.fillStyle = g3; x.beginPath(); x.arc(c + nq[0], c + nq[1], nr * 2.6, 0, 6.283); x.fill();
+      if (d > .3) for (let k = 0; k < 10; k++) { const a = Math.random() * 6.283, r = Math.random() * nr * 1.6, z = lw * (1 + Math.random() * 2); x.globalAlpha = se * Math.random() * .8; x.fillStyle = "#FFFFFF"; x.fillRect(c + nq[0] + Math.cos(a) * r, c + nq[1] + Math.sin(a) * r, z, z); }
+      arcLit(R * .3);
     } else if (co === "holoUltron") {  // Ultron: a crumpled crystalline mind, nerve fibres flickering out from a bright centre
       const H = this._holo && this._holo.k === co ? this._holo : (this._holo = { k: co, ...this._holoBuild(co) }), hr = H.hr, lw = R / 240 * L(2.2, 1), dep = z => clamp(z / R * .5 + .5);
       H.dust.forEach((p0, k) => { if (d < .5 && k % 3) return; const lon = p0.lon + t * p0.sp * m.sp, q = rot([Math.cos(p0.lat) * Math.cos(lon) * p0.r * R, Math.sin(p0.lat) * p0.r * R, Math.cos(p0.lat) * Math.sin(lon) * p0.r * R], ay * .3, ax);

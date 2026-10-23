@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Mock: Ultron and JARVIS shapes redrawn from the Age of Ultron "Ultron is created" scene, colours unchanged. Drawn by orb.js (holoUltronFilm, holoJarvisFilm cores). -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Film orb shapes</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Michroma&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f2efe9;--dim:#7d7870;--line:rgba(255,255,255,.12)}
+html,body{margin:0;background:#07080a;color:var(--ink);font-family:"JetBrains Mono",ui-monospace,monospace}
+.page{max-width:1260px;margin:0 auto;padding:26px 18px 50px}
+h1{font:500 13px "JetBrains Mono";letter-spacing:.2em;margin:0 0 6px}
+.page>p{font-size:12.5px;color:var(--dim);margin:0 0 16px;line-height:1.6;max-width:900px}
+.bar{display:flex;gap:8px;align-items:center;margin:0 0 16px}.bar span{font-size:11px;color:var(--dim);letter-spacing:.14em;margin-right:4px}
+.bar button{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 13px;cursor:pointer}.bar button.on{border-color:#f2efe9}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:0 0 14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}.tag{position:absolute;left:16px;top:14px;font-size:11px;letter-spacing:.14em;color:var(--dim)}
+.card{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:radial-gradient(circle at 50% 45%,var(--glow),transparent 60%),#040506}
+.card canvas.big{display:block;width:100%;aspect-ratio:1/.9}
+.name{font:400 19px "Michroma";letter-spacing:.16em;padding:2px 18px 0;color:var(--a)}
+.s{padding:6px 18px 16px;font-size:12px;color:#a9a39a;line-height:1.55}
+.mini{position:absolute;right:16px;top:16px;width:64px;height:64px;border-radius:32px;overflow:hidden;background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.mini canvas{width:64px;height:64px;display:block}
+.sw{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:0 0 14px;background:radial-gradient(circle at 50% 50%,var(--sg,rgba(226,75,74,.14)),transparent 55%),#040506;transition:background .6s}
+.sw canvas{display:block;width:100%;height:420px}
+.sw .ctl{position:absolute;left:18px;top:16px;display:flex;gap:8px;align-items:center}
+.sw .ctl span{font-size:11px;color:var(--dim);letter-spacing:.14em;margin-right:4px}
+.sw .ctl button{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 13px;cursor:pointer}.sw .ctl button.on{border-color:var(--a);color:var(--a)}
+.sw .who{position:absolute;left:0;right:0;bottom:18px;text-align:center;font:400 22px "Michroma";letter-spacing:.2em;color:var(--a);transition:color .5s,opacity .25s}
+</style></head><body><div class="page">
+<h1>FILM SHAPES · MOCK</h1>
+<p>Ultron and JARVIS reshaped after the "Ultron is created" scene in Age of Ultron. Colours stay as they are: Ultron red, JARVIS blue. Left: current design. Right: new shape. JARVIS: nested see-through shells, each turning at its own speed around the vertical axis, circuit-board traces with chip outlines, a stream of arcs off the left side, a spiral on the front and a bright rim. Calm and steady, no flicker. Ultron: a lumpy membrane that churns like smoke and never spins, a white-hot nucleus that throbs about once a second, filaments that re-route, drifting data glyphs, light needles and tendrils crawling past the edge. Top right of each card: the corner-orb version.</p>
+<div class="bar"><span>STATE</span><div id="st" style="display:flex;gap:8px;flex-wrap:wrap"></div></div>
+<div class="grid">
+  <div class="card" style="--a:#F09595;--glow:rgba(226,75,74,.14)"><span class="tag">CURRENT</span><canvas class="big" id="u0"></canvas><div class="mini"><canvas id="u0m"></canvas></div>
+    <div class="name">ULTRON</div><div class="s">Crumpled crystalline shells, nerve fibres, drifting fragments.</div></div>
+  <div class="card" style="--a:#F09595;--glow:rgba(226,75,74,.14)"><span class="tag">FILM SHAPE</span><canvas class="big" id="u1"></canvas><div class="mini"><canvas id="u1m"></canvas></div>
+    <div class="name">ULTRON</div><div class="s">Churning membrane, ~1 Hz nucleus throb, filaments that re-route. Speaking brightens the filaments and speeds up the churn.</div></div>
+</div>
+<div class="grid">
+  <div class="card" style="--a:#8CCBFF;--glow:rgba(63,169,245,.14)"><span class="tag">CURRENT</span><canvas class="big" id="j0"></canvas><div class="mini"><canvas id="j0m"></canvas></div>
+    <div class="name">J.A.R.V.I.S.</div><div class="s">Partial rings on many axes, spokes, circuit traces with data pulses.</div></div>
+  <div class="card" style="--a:#8CCBFF;--glow:rgba(63,169,245,.14)"><span class="tag">FILM SHAPE</span><canvas class="big" id="j1"></canvas><div class="mini"><canvas id="j1m"></canvas></div>
+    <div class="name">J.A.R.V.I.S.</div><div class="s">Nested shells turning slowly, circuit-board traces, side stream, front spiral. Speaking only brightens it slightly.</div></div>
+</div></div>
+<script src="orb.js"></script>
+<script>
+const dpr = devicePixelRatio || 1, all = [];
+const UP = ["#E24B4A", "#F09595", "#A32D2D", "#FCEBEB"], UA = ["#EF9F27", "#FAC775", "#FAEEDA"];
+const JP = ["#3FA9F5", "#9AD6FF", "#1C5E9A", "#E6F5FF"], JA = ["#E8A93A", "#F5C451", "#FFF1D2"];
+for (const [id, pal, amb, core] of [["u0", UP, UA, "holoUltron"], ["u1", UP, UA, "holoUltronFilm"], ["j0", JP, JA, "holoJarvis"], ["j1", JP, JA, "holoJarvisFilm"]]) {
+  const big = document.getElementById(id), sm = document.getElementById(id + "m");
+  const fit = () => { big.width = big.clientWidth * dpr; big.height = big.clientHeight * dpr; }; fit(); addEventListener("resize", fit); sm.width = sm.height = 64 * dpr;
+  const o = new Orb(big, .3), m = new Orb(sm, .32); o.detail = 1; m.detail = 0; for (const x of [o, m]) x.theme(pal, amb, { shell: "sphere", core }); all.push(o, m); }
+let state = location.hash.slice(1) || "busy"; const stEl = document.getElementById("st");
+[["busy", "Speaking + unit out"], ["calm", "Listening"], ["think", "Thinking"], ["task", "Task running"], ["needs", "Needs approval"]].forEach(([v, l]) => { const b = document.createElement("button"); b.textContent = l; b.dataset.v = v;
+  b.onclick = () => { state = v; [...stEl.children].forEach(x => x.classList.toggle("on", x.dataset.v === v)); }; stEl.appendChild(b); });
+[...stEl.children].forEach(x => x.classList.toggle("on", x.dataset.v === state));
+(function frame(ms) { requestAnimationFrame(frame); const s = ms / 1000;
+  for (const o of all) { o.approval = state === "needs"; o.prog = (s * .08) % 1;
+    o.state = state === "busy" ? (s % 4 < 2.4 ? "speak" : "listen") : state === "think" ? "think" : state === "task" ? "task" : "listen";
+    o.units = state === "busy" ? [{ id: 4, status: "running" }] : state === "needs" ? [{ id: 4, status: "needs" }] : []; o.draw(s); } })(0);
+</script></body></html>
