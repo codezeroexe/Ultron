@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Mock: MCU-inspired orb styles, drawn by the real orb engine (orb.js), each in its own colours. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MCU orb styles</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Michroma&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f2efe9;--dim:#7d7870;--line:rgba(255,255,255,.12)}
+html,body{margin:0;background:#0d0d0e;color:var(--ink);font-family:"JetBrains Mono",ui-monospace,monospace}
+.page{max-width:1260px;margin:0 auto;padding:26px 18px 50px}
+h1{font:500 13px "JetBrains Mono";letter-spacing:.2em;margin:0 0 6px}
+.page>p{font-size:12.5px;color:var(--dim);margin:0 0 16px;line-height:1.6;max-width:920px}
+.bar{display:flex;gap:8px;align-items:center;margin:0 0 16px}
+.bar span{font-size:11px;color:var(--dim);letter-spacing:.14em;margin-right:4px}
+.bar button{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 13px;cursor:pointer}
+.bar button.on{border-color:#f2efe9}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(370px,1fr));gap:12px}
+.card{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 42%,var(--glow),transparent 62%),#050506}
+.card canvas.big{display:block;width:100%;aspect-ratio:1/.86}
+.name{font:400 17px "Michroma";letter-spacing:.14em;padding:4px 16px 0;color:var(--a)}
+.from{font-size:10.5px;letter-spacing:.16em;color:var(--dim);padding:4px 16px 0}
+.s{padding:6px 16px 14px;font-size:11.5px;color:#a9a39a;line-height:1.55}
+.mini{position:absolute;right:14px;top:14px;width:56px;height:56px;border-radius:28px;overflow:hidden;background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.mini canvas{width:56px;height:56px;display:block}
+</style></head><body><div class="page">
+<h1>MCU-INSPIRED ORBS · MOCK</h1>
+<p>Drawn by the same engine as today's orb (glowing dots, glass, bloom), with shapes and colours taken from the films. Every style keeps unit patches, satellites, approval strings, mute and summon. Top right of each card: the same style at corner size.</p>
+<div class="bar"><span>STATE</span><div id="st" style="display:flex;gap:8px"></div></div>
+<div class="grid" id="grid"></div>
+</div>
+<script src="orb.js"></script>
+<script>
+const S = [
+  { name: "ULTRON", from: "AGE OF ULTRON · TODAY'S ORB", look: { shell: "sphere", core: "cube" }, a: "#F09595", glow: "rgba(226,75,74,.16)",
+    pal: ["#E24B4A", "#F09595", "#A32D2D", "#FCEBEB"], amb: ["#EF9F27", "#FAC775", "#FAEEDA"], desc: "The current design: a rippling sphere of dots around a turning cube." },
+  { name: "ARC REACTOR", from: "IRON MAN", look: { shell: "rings", core: "arc" }, a: "#8FE0FF", glow: "rgba(94,208,255,.16)",
+    pal: ["#5ED0FF", "#BDEBFF", "#1A6E9A", "#F0FBFF"], amb: ["#EFA63A", "#FFD27A", "#FFF2D8"], desc: "Ten glowing coils around a bright ring, inside a HUD globe. The coils light up one by one as a unit's task progresses." },
+  { name: "MYSTIC ARTS", from: "DOCTOR STRANGE", look: { shell: "sparks", core: "mandala" }, a: "#FFB25E", glow: "rgba(255,138,31,.16)",
+    pal: ["#FF8A1F", "#FFC27A", "#B04A00", "#FFF1DE"], amb: ["#4FD1E8", "#9BEAF6", "#E3FAFE"], desc: "Sparks racing round three tilted rings, like a sling-ring portal, around a turning spell mandala." },
+  { name: "MIND STONE", from: "VISION · AVENGERS", look: { shell: "filaments", core: "gem" }, a: "#FFD84D", glow: "rgba(242,194,48,.15)",
+    pal: ["#F2C230", "#FFE27A", "#A07800", "#FFFAE0"], amb: ["#5AA9FF", "#A8D2FF", "#E6F2FF"], desc: "A faceted golden gem inside bending strands of energy. Units show in blue." },
+  { name: "TESSERACT", from: "THE AVENGERS · LOKI", look: { shell: "flow", core: "hypercube" }, a: "#9DBBFF", glow: "rgba(61,123,255,.18)",
+    pal: ["#3D7BFF", "#8FB3FF", "#18307A", "#E8EFFF"], amb: ["#EFA63A", "#FFD27A", "#FFF2D8"], desc: "A four-dimensional cube folding through itself inside a churning blue sphere: the Space Stone's box." },
+  { name: "VIBRANIUM", from: "BLACK PANTHER · WAKANDA", look: { shell: "kinetic", core: "kinetic" }, a: "#C9A6FF", glow: "rgba(155,92,255,.18)",
+    pal: ["#9B5CFF", "#C9A6FF", "#4B238F", "#F4ECFF"], amb: ["#3DE0C8", "#8DF2E2", "#DDFBF6"], desc: "Kinetic energy: shockwaves sweep the sphere and rings burst from a hexagonal core, like the suit releasing stored energy." },
+  { name: "TIME STONE", from: "DOCTOR STRANGE · EYE OF AGAMOTTO", look: { shell: "spiral", core: "eye" }, a: "#7CF0B5", glow: "rgba(39,209,127,.15)",
+    pal: ["#27D17F", "#8AF0BC", "#0E6B3E", "#E6FFF2"], amb: ["#EFC43A", "#FFE27A", "#FFF7D8"], desc: "The Eye of Agamotto opens over turning spiral arms, its rings moving like a clock." },
+];
+const dpr = devicePixelRatio || 1, grid = document.getElementById("grid"), all = [];
+let state = (location.hash.slice(1) || "busy");
+S.forEach(d => { const c = document.createElement("div"); c.className = "card"; c.style.cssText = `--a:${d.a};--glow:${d.glow}`;
+  c.innerHTML = `<canvas class="big"></canvas><div class="mini"><canvas></canvas></div><div class="name">${d.name}</div><div class="from">${d.from}</div><div class="s">${d.desc}</div>`;
+  grid.appendChild(c); const big = c.querySelector("canvas.big"), sm = c.querySelector(".mini canvas");
+  const fit = () => { big.width = big.clientWidth * dpr; big.height = big.clientHeight * dpr; }; fit(); addEventListener("resize", fit); sm.width = sm.height = 56 * dpr;
+  const o = new Orb(big, .27), m = new Orb(sm, .3); o.detail = 1; m.detail = 0; for (const x of [o, m]) x.theme(d.pal, d.amb, d.look); all.push(o, m); });
+const stEl = document.getElementById("st");
+[["busy", "Speaking + unit out"], ["calm", "Listening"], ["task", "Task running"], ["needs", "Needs approval"]].forEach(([v, l]) => { const b = document.createElement("button"); b.textContent = l; b.dataset.v = v;
+  b.onclick = () => { state = v; [...stEl.children].forEach(x => x.classList.toggle("on", x.dataset.v === v)); }; stEl.appendChild(b); });
+[...stEl.children].forEach(x => x.classList.toggle("on", x.dataset.v === state));
+(function frame(ms) { requestAnimationFrame(frame); const s = ms / 1000;
+  for (const o of all) { o.approval = state === "needs"; o.prog = (s * .08) % 1;
+    o.state = state === "busy" ? (s % 4 < 2.4 ? "speak" : "listen") : state === "task" ? "task" : "listen";
+    o.units = state === "busy" ? [{ id: 4, status: "running" }] : state === "needs" ? [{ id: 4, status: "needs" }] : []; o.draw(s); } })(0);
+</script></body></html>

@@ -339,7 +339,7 @@ Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything 
 
 ## Ideas (not scheduled)
 Add anything here. Pick from it when choosing the next version.
-- Personalities: Ultron, JARVIS, FRIDAY, each with its own manner, voice, colours and orb design. Mocks: `talker/server/ui/mock-personas.html`, `mock-orb-styles.html` (11 orb designs). Waiting for the user's pick of design per personality.
+- Personalities: Ultron, JARVIS, FRIDAY, each with its own manner, voice, colours and orb design. Orbs chosen (`talker/server/ui/mock-orb-holo.html`): Ultron a red crystalline hologram, JARVIS a blue ringed hologram, FRIDAY the purple dot orb with a gyroscope core. Units take each orb's style (crystal shards, ringed nodes, tiny gyroscopes); the task colour stays. Switching plays that personality's entrance: Ultron glitches in, JARVIS boots up with a scan, FRIDAY swarms in. Voices still to pick (`mock-personas.html`).
 - Diarization, if more than one person talks to Ultron.
 - Voxtral Realtime STT, if open weights appear and beat the current STT.
 - A "Legion status" voice command: "what are my units doing?"
