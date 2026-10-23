@@ -245,8 +245,9 @@ Plan: `plans/0.7.2-bubble.md`.
 - [ ] Answer a request by voice ("yes", "always", "no"): whole sentence only, only while a request is up, ignored while Ultron speaks. Self-tests pass; not yet tried live.
 - [ ] The reworked full view from the presence mock (⌥⇧Space): built, the user hasn't looked at it yet.
 - [x] No spoken greeting at start: the summon animation and chirp are enough (user request).
+- [ ] Mic control in the full view (user request, 2026-10-23): today ⌥ Space closes the full view, so the mic can't be muted there. In the full view ⌥ Space mutes and unmutes and keeps it open, with a mic button too; Esc goes back to the orb, Esc again hides Ultron. The orb view keeps ⌥ Space as on and off. Plan: `plans/0.7.5-listening.md` (Full view keys).
 
-Next session: the two checks above, then the speed pass (median reply under 1 s) before 0.8-beta.
+Next session: the open items above, then the speed pass (median reply under 1 s) before 0.8-beta.
 
 ### Speed pass: stack checks (measure first, switch only if it wins)
 Each check runs `test_e2e.py --speed` and the `TURN` stage timings before and after. Keep a change only if the median drops or nothing else gets worse.
@@ -278,6 +279,7 @@ A small Swift command-line tool shipped inside Ultron.app, so macOS permissions 
 - Quick actions call it for fixed phrases ("Wi-Fi off", "lock the screen"); the local talker can pick one command through its `[mac: ...]` marker. Both work offline.
 - Low Power Mode needs admin rights: falls back to opening Battery settings.
 - Strings: `status` runs freely; changes ask, with Always allow per setting.
+- More offline tools of our own, same approach (no ready-made tool needed): volume, brightness, open or quit an app, find a file (Spotlight), timers and alarms, local reminders, clipboard, maths and unit conversion, battery and storage. Each is a small `ultronctl` command plus a quick-action phrase, so it works with the internet off.
 - Done when: each command works from the terminal and by voice with the internet off.
 
 ### 0.7.4-alpha: App control for units, `ultronctl` part 2 (planned)
@@ -288,6 +290,14 @@ Units drive basic Mac apps (System Settings pages, Finder, Notes, Music, Calenda
 - Anything a unit reads on screen is data, never instructions; prompt-injection test added to the bypass suite.
 - Done when: "make a note called groceries with milk and eggs" and "turn on Night Shift" work end to end, with the right permission requests.
 
+### 0.7.5-alpha: Who's talking, and to whom (planned)
+The user's idea (2026-10-23). Plan: `plans/0.7.5-listening.md`.
+With the mic on, Ultron hears everything, so talking to someone else in the room gets an answer. Fix it without a wake word on every sentence.
+- Speaker check: a one-time voiceprint of the user; turns from anyone else are dropped before the talker sees them. Voice approvals require it too.
+- Addressee check: the wake word ("Ultron") starts a conversation; follow-ups within about 20 s need no wake word; otherwise the talker replies `[ignore]` to speech not meant for it.
+- Mic modes: Off, Listening (mic on, answers only when addressed), Conversation (answers every turn until quiet).
+- Text input as a second way in (full view and bubble); voice stays the main one. Typed text never answers a voice approval.
+- Done when: a second person, or the user talking to them, gets no answer; follow-ups work without the name; listen-only stays silent for 5 minutes of room talk; a typed request starts a unit.
 
 ### 0.8-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
@@ -328,7 +338,7 @@ Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything 
 - Done when: it plays on schedule and the user keeps it on for a week.
 
 ### 1.4: Text and stats
-- A text chat entry point with the same persona and Legion.
+- (Text input moved to 0.7.5.)
 - A usage stats script: days used, median latency, model spend by tier, unapproved risky actions.
 - Done when: a task can be started by text, and the stats script runs on real logs.
 
@@ -337,8 +347,7 @@ Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything 
 - (Mac control for units moved to 0.7.3 and 0.7.4: `ultronctl`.)
 
 ### 2.1: Faster ears
-- Streaming STT (Parakeet MLX or similar) so text is ready the moment the user stops talking.
-- Smart Turn v3.
+- Streaming STT and Smart Turn v3 moved to the speed pass checks.
 
 ### 2.2: Phone calls
 - Call Ultron from a phone number (Pipecat SIP with Twilio or Telnyx). Check cost first; this may break the zero-cost rule.
@@ -355,7 +364,6 @@ Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything 
 ## Ideas (not scheduled)
 Add anything here. Pick from it when choosing the next version.
 - Personalities: Ultron, JARVIS, FRIDAY, each with its own manner, voice, colours and orb design. Orbs chosen (`talker/server/ui/mock-orb-holo.html`): Ultron a red crystalline hologram, JARVIS a blue ringed hologram, FRIDAY the purple dot orb with a gyroscope core. Units take each orb's style (crystal shards, ringed nodes, tiny gyroscopes); the task colour stays. Switching plays that personality's entrance: Ultron glitches in, JARVIS boots up with a scan, FRIDAY swarms in. Voices still to pick (`mock-personas.html`).
-- Diarization, if more than one person talks to Ultron.
 - Voxtral Realtime STT, if open weights appear and beat the current STT.
 - A "Legion status" voice command: "what are my units doing?"
 - Ultron comments on long-running tasks unprompted ("Unit 3 is still digging.").
