@@ -94,6 +94,10 @@ Nothing here is final. Versions are themes, and they move when something more us
 
 Ultron is going **local first**: anything your Mac can do by itself, it does by itself, free and offline. Claude is kept for the heavy jobs (coding, research, long multi-step work).
 
+<p align="center"><img src="docs/media/roadmap.svg" alt="Roadmap: 8 of 31 versions shipped. Now building 0.7.2, the orb bubble. Next: 0.7.3 replies in under a second, 0.7.4 personalities, 0.8 device control, 0.8.1 your data read locally, 0.8.2 helpers, 0.9 decision layer. Toward v1: 0.9.1 who's talking, 0.9.2 local units, 0.10 app control, 0.11 memory, 0.12 routines, 0.13 beta, 1.0. After v1: phone, hands-free, stats, resilience, phone calls, own voice. Far future: other AI workers, Windows, Apple's on-device model as the talker." width="100%"></p>
+
+<details><summary>What each version brings</summary>
+
 | Version | What you get |
 |---|---|
 | 0.7.3 | **Speed:** replies in under a second |
@@ -109,8 +113,10 @@ Ultron is going **local first**: anything your Mac can do by itself, it does by 
 | 0.12 | **Routines:** a morning briefing ready when you sit down, mail and calendar digests, routines you set by voice |
 | 0.13-beta | Two weeks of real daily use. It has to earn its place |
 | 1.0 | Shipped when it passes that test |
+| 1.1 to 2.1 | Approvals from your phone, works without headphones, usage stats, crash recovery, phone calls, a custom voice |
+| 3.0 to 5.0 | Far future, not planned: other AI workers (Codex, Gemini), Windows, Apple's on-device model as the talker |
 
-After 1.0: approvals from your phone, works without headphones, usage stats, crash recovery, phone calls, a custom voice.
+</details>
 
 How each version will be built: [docs/version-guide.md](docs/version-guide.md). The detailed plan lives in [ROADMAP.md](ROADMAP.md).
 
