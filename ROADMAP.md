@@ -329,13 +329,22 @@ Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything 
 - Done when: an approval can be given from the phone while away from the Mac.
 
 ### 1.2: Memory
-- The talker is the local model, so Claude's own memory doesn't reach it. Start small: a `notes.md` the talker reads at session start, plus a "remember X" task.
-- Grow into the memory ledger: Ultron's remarks grounded in what it knows about the user.
-- Done when: something said one day is used correctly the next.
+The user's idea (2026-10-23): memory in general, not per session. Plan: `plans/1.2-memory-and-routines.md`.
+- Ultron learns the user like a person would: name, work, age, people, places, habits and preferences, from normal conversation, without "remember this".
+- A cheap background unit reads each conversation and proposes new or changed facts; repeats raise confidence, contradictions replace.
+- Notices habits (same request at similar times) and offers to turn them into routines; never without a yes.
+- Saves how repeated jobs were done as playbooks, so the next unit is faster and can run on a cheaper model.
+- Local plain files; never stores passwords, card numbers or codes; "what do you know about me", "forget that", wipe and export.
+- Done when: something said one day is used correctly the next, and a repeated job runs faster the second time.
 
-### 1.3: Briefings
-- Gathering is a unit's job (calendar, mail, weather through connectors). Ultron's part: a scheduled run that speaks the result in its voice when the user is at the Mac.
-- Done when: it plays on schedule and the user keeps it on for a week.
+### 1.3: Routines and briefings
+Background jobs that start themselves, run in parallel out of sight, and deliver when the user is there. Plan: `plans/1.2-memory-and-routines.md`.
+- Triggers: time, events (first unlock, Mac wakes, a meeting starts, mail from someone, a unit finishes), location (by Wi-Fi network), internet (connection back, a page changes).
+- Morning briefing, prepared before the user wakes: overnight mail and messages, today's calendar, weather, news on their topics, commute time. Delivered at the first unlock or "hi", or unprompted.
+- Mail and calendar digest 4 times a day.
+- New routines by voice; pause, list, delete by voice or in the full view.
+- Read-only by default; anything with side effects waits for the user's approval. Haiku by default with a daily cap.
+- Done when: the morning briefing is ready at the first unlock and the user keeps it on for a week.
 
 ### 1.4: Text and stats
 - (Text input moved to 0.7.5.)
