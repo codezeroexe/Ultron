@@ -431,6 +431,12 @@ Anything a Claude connector can do is a unit away, through the Strings gate, and
 - Context window (a few thousand tokens): measured 2026-10-23 from the talker log, a session starts at about 1,100 tokens (persona plus first turn) and reached about 2,500 after 25 turns, growing 15 to 40 tokens a turn. That fits with history trimming (keep the persona, a summary, and the last turns). Check the current model's limits first.
 - Swift only: the app hosts it and serves the talker to the backend.
 
+### 6.0: Native core
+- Rebuild Ultron's parts as native code: a Metal orb, SwiftUI views, a Rust voice pipeline with direct Mac audio, the Strings gate as a Rust library shared by every worker, the unit launcher and approvals in Rust, `ultronctl` in Swift. Models stay as they are.
+- Gains: one app with no Python inside, steadier audio, less CPU and graphics chip use, a core that also runs on Windows (pairs with 4.0). Replies barely get faster; the models do the heavy work either way.
+- The native orb can come much earlier on its own if the orb's cost hurts the voice.
+- Full inventory, order and rules: `docs/native-recreation.md`.
+
 ---
 
 ## Ideas (not scheduled)
