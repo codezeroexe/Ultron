@@ -252,7 +252,14 @@ Next session: the two checks above, then the speed pass (median reply under 1 s)
 Each check runs `test_e2e.py --speed` and the `TURN` stage timings before and after. Keep a change only if the median drops or nothing else gets worse.
 - [ ] Streaming speech-to-text (for example Parakeet on MLX) instead of whisper-small: transcribes while you speak instead of after. Likely the biggest win (speech-to-text is about 0.25 s per turn today). Check accuracy on the same recordings.
 - [ ] Smart Turn v2 to the newer version: smaller and faster at noticing you've finished. Cheap swap; check it doesn't cut people off.
-- [ ] Talker models against today's Gemma 4 E4B "Uncensored Aggressive" retune: time to first word, and how reliably it writes task markers (`test_e2e.py` marker cases). Config change only. In order: (1) the official Gemma 4 E4B instruct, same size, likely better at following the marker rules; (2) Gemma 4 E2B, smaller and faster to the first word, check its judgement on when to send a unit; (3) Qwen3-4B instruct without thinking mode. Also time the best one on MLX instead of llama.cpp. Skipped: bigger MoE models such as Qwen3-30B-A3B (about 17 GB, too much beside the voice on a 24 GB Mac) and 8B dense models (slower first word for short replies).
+- [ ] Talker benchmark. Baseline: today's Gemma 4 E4B "Uncensored Aggressive" retune (chosen so Ultron isn't held back). Score every model on three things: time to first word (speed check), how reliably it writes task markers (`test_e2e.py` marker cases), and staying in character (the same set of Ultron-style prompts; count replies that soften, apologise or refuse). Config change only. Candidates:
+  - Official Gemma 4 E4B instruct: same size, likely better at following the marker rules.
+  - Gemma 4 E2B: smaller, faster first word; check its judgement on when to send a unit.
+  - Qwen3-4B instruct, without thinking mode.
+  - Hermes 3 8B (Nous Research): trained to hold a character and follow the system prompt with few refusals, plus structured output. Best persona bet; slower first word.
+  - Dolphin 8B: broadly uncensored, general purpose.
+  - Stheno v3.2 8B: built for roleplay, strong character voice; older Llama 3 base, may be weaker on markers.
+  Then time the winner on MLX instead of llama.cpp. Skipped: bigger MoE models such as Qwen3-30B-A3B (about 17 GB, too much beside the voice on a 24 GB Mac).
 - [ ] Orb cost in the real app with the new hologram orbs and a personality switch: CPU and graphics chip use, and the speed check with the app open (2.76 s median in 0.6, versus 1.2-1.8 s without). Move to WebGL only if it runs hot.
 - [ ] Pipecat upgrade from the pinned 0.0.8x: only if one of the checks above needs it (better interruptions and turn detection come with it). Its API changes often, so budget rework and rerun every self-test.
 
