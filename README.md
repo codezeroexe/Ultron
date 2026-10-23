@@ -98,7 +98,8 @@ Nothing here is final. Versions are themes, and they move when something more us
 - **1.0:** shipped when it passes that test.
 
 **Very soon**
-- **0.7.3 Google:** "summarise my inbox", "what's on tomorrow". Units already reach Gmail and Calendar through Claude's connectors; this teaches Ultron to use them.
+- **0.7.3 Google and device control:** "summarise my inbox", "what's on tomorrow" (through Claude's connectors), and Wi-Fi, Bluetooth, Focus, lock and Settings pages by voice, even offline.
+- **0.7.4 App control:** units can use basic Mac apps (Settings, Finder, Notes, Music) for you, asking before any change.
 
 **After 1.0**
 
@@ -107,7 +108,7 @@ Anything a Claude connector already does is just a unit away. What's left is wha
 - **1.2 Memory:** remembers what you told it yesterday.
 - **1.3 Briefings:** a morning briefing, spoken in Ultron's voice.
 - **1.4 Text and stats:** type instead of talk; usage stats.
-- **2.x:** works without headphones, lets units drive Mac apps, faster listening, a custom voice, and keeps running when something crashes.
+- **2.x:** works without headphones, faster listening, a custom voice, and keeps running when something crashes.
 
 The detailed plan lives in [ROADMAP.md](ROADMAP.md).
 

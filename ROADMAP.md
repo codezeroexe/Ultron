@@ -248,12 +248,31 @@ Plan: `plans/0.7.2-bubble.md`.
 
 Next session: the two checks above, then the speed pass (median reply under 1 s) before 0.8-beta.
 
-### 0.7.3-alpha: Google, through Claude's connectors (planned)
+### 0.7.3-alpha: Google and device control (planned)
+
+**Google, through Claude's connectors**
 Units already reach Gmail and Google Calendar through the claude.ai connectors (checked 2026-10-23: a Haiku unit read tomorrow's calendar for under 1 cent). The Strings gate already lets reads, searches and drafts through and asks before sends, invites and new events.
 - Tell the talker it can do email and calendar, so "what's on tomorrow" or "summarise my inbox" becomes a unit instead of "I can't".
 - Pass the unit's name for connector calls too (today a direct test logs as "Ultron").
 - Bypass suite: sends, deletes, invites and event changes on Gmail and Calendar always ask, never remembered.
 - Done when: "summarise my inbox" and "what's on tomorrow" work by voice, and "reply to X" brings up a permission request.
+
+**Device control: `ultronctl`, part 1**
+A small Swift command-line tool shipped inside Ultron.app, so macOS permissions are granted once to Ultron and survive rebuilds. Runs fully offline.
+- `ultronctl wifi|bluetooth on|off|status`, `focus on|off`, `lock`, `sleep`, `display-off`, `keyboard-light N`, `settings open <page>` (Wi-Fi, Displays, Sound, Battery...).
+- Quick actions call it for fixed phrases ("Wi-Fi off", "lock the screen"); the local talker can pick one command through its `[mac: ...]` marker. Both work offline.
+- Low Power Mode needs admin rights: falls back to opening Battery settings.
+- Strings: `status` runs freely; changes ask, with Always allow per setting.
+- Done when: each command works from the terminal and by voice with the internet off.
+
+### 0.7.4-alpha: App control for units, `ultronctl` part 2 (planned)
+Units drive basic Mac apps (System Settings pages, Finder, Notes, Music, Calendar, Reminders) by reading their buttons and menus by name through macOS Accessibility.
+- `ultronctl app list|read <app>`, `app click <app> "<element>"`, `type "<text>"`, `key cmd+s`, `screenshot <app>` (saves an image the unit reads).
+- Online only for multi-step jobs (units are Claude); single steps work offline through the talker.
+- Strings: `list` and `read` run freely; screenshots ask once per app; clicks, typing and keys ask per app with Always allow; typing into password fields and Send, Pay or Delete buttons always ask; Privacy & Security, passwords, users and FileVault are blocked outright.
+- Anything a unit reads on screen is data, never instructions; prompt-injection test added to the bypass suite.
+- Done when: "make a note called groceries with milk and eggs" and "turn on Night Shift" work end to end, with the right permission requests.
+
 
 ### 0.8-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
@@ -300,7 +319,7 @@ Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything 
 
 ### 2.0: Hands-free Mac
 - Echo cancellation so it works without headphones.
-- Mac control for units: an Accessibility-based MCP (apps, windows, menus by name), gated by Strings per app. Claude's computer use lives in the desktop app, not in the CLI units, so this stays.
+- (Mac control for units moved to 0.7.3 and 0.7.4: `ultronctl`.)
 
 ### 2.1: Faster ears
 - Streaming STT (Parakeet MLX or similar) so text is ready the moment the user stops talking.
@@ -342,3 +361,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.7.2-alpha: caption and permission bubble beside the orb, permission requests answered in the app by click or voice (macOS dialog only as fallback), reworked full view (conversation, Legion, approvals, Mac chips, status bar), `/api/stats`.
 - 2026-10-22: 0.7.2 fixes: caption box fits its text, no greeting at start. Left: voice approval live test, full view review.
 - 2026-10-23: Google moved up from 1.1 to 0.7.3 (Claude's connectors already reach Gmail and Calendar). Post-1.0 trimmed to what connectors don't cover and renumbered: Phone 1.1, Memory 1.2, Briefings 1.3, Text and stats 1.4.
+- 2026-10-23: `ultronctl` planned: device control in 0.7.3 (offline), app control for units in 0.7.4. Moved up from 2.0.
