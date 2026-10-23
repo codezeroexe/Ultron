@@ -2,7 +2,7 @@
 
 A living plan. Nothing here is ever final: any stage can be reopened, split, reordered or rewritten, and new versions get added whenever there is something worth improving. Update this file whenever the plan changes.
 
-Last updated: 2026-10-23
+Last updated: 2026-10-23 (re-planned: local first, 0.7.3 to 0.13-beta)
 
 ## How versions work
 
@@ -10,7 +10,7 @@ Last updated: 2026-10-23
 |---|---|
 | **Alpha (0.x-alpha)** | Parts are being built. Things break, features are missing, only tested in short sessions. |
 | **Beta (0.x-beta)** | Every v1 feature exists. Now it is used daily and the rough edges get fixed. |
-| **1.0** | The first version that passes the continue-or-stop test (see 0.8-beta). |
+| **1.0** | The first version that passes the continue-or-stop test (see 0.13-beta). |
 | **1.x** | Feature updates on top of 1.0, one theme per minor version. |
 | **2.x** | Bigger changes: new ways to talk to Ultron, new reach, or a rebuild of a core part. |
 | **x.y.z** (patch, for example 1.2.1) | Small fixes, tuning, persona tweaks, voice changes. No plan entry needed, just a changelog line. |
@@ -36,7 +36,7 @@ Known problems right now:
 - The worker sometimes picks up the global CLAUDE.md writing style (caveman). `--setting-sources project` does not stop it.
 - Starting Ultron means running `talker/run.sh` from a terminal (fixed in 0.6, M4).
 - The orb ran hot when left on screen (redraws cut in 0.3.1; confirm live).
-- Email and calendar: units reach them through the claude.ai connectors; the talker learns to use them in 0.7.3.
+- Email and calendar: units reach them through the claude.ai connectors today; 0.8.1 reads them locally from macOS.
 
 ---
 
@@ -238,18 +238,38 @@ Done when: a live session with two parallel tasks looks and sounds like dispatch
 - Unit voice: a different speaker (af_nova) through a radio filter, levelled up, with a 0.5 s pause before Ultron replies.
 - Mocks: `ui/mock-presence.html` (reworked full view), `ui/mock-bubble.html` (captions and permission requests beside the mini orb, answerable by voice). Not built yet.
 
-### 0.7.2-alpha: The orb bubble (built, two checks left)
+### 0.7.2-alpha: The orb bubble (built, three checks left)
 Plan: `plans/0.7.2-bubble.md`.
 - [x] Captions beside the mini orb, with a menu switch "Show captions". The box fits the text (clipping fixed, user confirmed).
 - [x] Permission requests in the same bubble instead of the macOS dialog: Deny / Allow once / Always allow. Only the page holds each request's secret, so a unit can't approve itself; macOS dialog when the app isn't reachable. Clicks checked live.
 - [ ] Answer a request by voice ("yes", "always", "no"): whole sentence only, only while a request is up, ignored while Ultron speaks. Self-tests pass; not yet tried live.
 - [ ] The reworked full view from the presence mock (⌥⇧Space): built, the user hasn't looked at it yet.
 - [x] No spoken greeting at start: the summon animation and chirp are enough (user request).
-- [ ] Mic control in the full view (user request, 2026-10-23): today ⌥ Space closes the full view, so the mic can't be muted there. In the full view ⌥ Space mutes and unmutes and keeps it open, with a mic button too; Esc goes back to the orb, Esc again hides Ultron. The orb view keeps ⌥ Space as on and off. Plan: `plans/0.7.5-listening.md` (Full view keys).
+- [ ] Mic control in the full view (user request, 2026-10-23): today ⌥ Space closes the full view, so the mic can't be muted there. In the full view ⌥ Space mutes and unmutes and keeps it open, with a mic button too; Esc goes back to the orb, Esc again hides Ultron. The orb view keeps ⌥ Space as on and off. Plan: `plans/0.9.1-listening.md` (Full view keys).
 
-Next session: the open items above, then the speed pass (median reply under 1 s) before 0.8-beta.
+Next session: the open items above, then 0.7.3.
 
-### Speed pass: stack checks (measure first, switch only if it wins)
+### The road from here (re-planned 2026-10-23)
+Order: speed first (every later feature adds delay); then cheap wins whose design is done; local tools before the router (it needs local rungs to send work to); the router before listening (the addressee check uses it); memory and routines last (they need all of it). In-depth notes for every version: `docs/version-guide.md`.
+
+| Version | Theme |
+|---|---|
+| 0.7.3 | Speed pass |
+| 0.7.4 | Personalities |
+| 0.8 | Device control (`ultronctl` part 1) |
+| 0.8.1 | Your data, read locally |
+| 0.8.2 | Helpers and light web |
+| 0.9 | Decision layer |
+| 0.9.1 | Who's talking, and to whom |
+| 0.9.2 | Local units and scripts |
+| 0.10 | App control for units (`ultronctl` part 2) |
+| 0.11 | Memory |
+| 0.12 | Routines and briefings |
+| 0.13-beta | Two weeks of daily use |
+| 1.0 | Ultron v1 |
+
+### 0.7.3-alpha: Speed pass (planned)
+Goal: median reply under 1 s. Measure first, switch only if it wins.
 Each check runs `test_e2e.py --speed` and the `TURN` stage timings before and after. Keep a change only if the median drops or nothing else gets worse.
 - [ ] Streaming speech-to-text (for example Parakeet on MLX) instead of whisper-small: transcribes while you speak instead of after. Likely the biggest win (speech-to-text is about 0.25 s per turn today). Check accuracy on the same recordings.
 - [ ] Smart Turn v2 to the newer version: smaller and faster at noticing you've finished. Cheap swap; check it doesn't cut people off.
@@ -263,60 +283,90 @@ Each check runs `test_e2e.py --speed` and the `TURN` stage timings before and af
   Then time the winner on MLX instead of llama.cpp. Skipped: bigger MoE models such as Qwen3-30B-A3B (about 17 GB, too much beside the voice on a 24 GB Mac).
 - [ ] Orb cost in the real app with the new hologram orbs and a personality switch: CPU and graphics chip use, and the speed check with the app open (2.76 s median in 0.6, versus 1.2-1.8 s without). Move to WebGL only if it runs hot.
 - [ ] Pipecat upgrade from the pinned 0.0.8x: only if one of the checks above needs it (better interruptions and turn detection come with it). Its API changes often, so budget rework and rerun every self-test.
+- Done when: `test_e2e.py --speed` median under 1 s with the app open.
 
-### 0.7.3-alpha: Google and device control (planned)
+### 0.7.4-alpha: Personalities (planned)
+Ultron, JARVIS and FRIDAY in the app. Design done: `talker/server/ui/mock-orb-holo.html`, `mock-personas.html`.
+- Orbs: Ultron a red crystalline hologram, JARVIS a blue ringed hologram, FRIDAY the purple dot orb with a gyroscope core. Units take each orb's style; the task colour stays.
+- Entrances on switch: Ultron glitches in, JARVIS boots with a scan, FRIDAY swarms in (`Orb.morph`).
+- Manner per personality (persona file), colours on orb, bubble, full view and menu-bar ring. Units keep their radio voice.
+- Voices: pick from the samples (George, Fable, Lewis for JARVIS; Emma, Isabella, Lily for FRIDAY).
+- Instant switch: one talker model for all three (only the instructions change, under half a second); voice chosen per sentence (Kokoro already does this for units). The conversation carries on.
+- Switch from the menu or by voice ("switch to JARVIS").
+- Done when: a switch mid-conversation plays the entrance, changes voice and manner, and keeps the conversation.
 
-**Google, through Claude's connectors**
-Units already reach Gmail and Google Calendar through the claude.ai connectors (checked 2026-10-23: a Haiku unit read tomorrow's calendar for under 1 cent). The Strings gate already lets reads, searches and drafts through and asks before sends, invites and new events.
-- Tell the talker it can do email and calendar, so "what's on tomorrow" or "summarise my inbox" becomes a unit instead of "I can't".
-- Pass the unit's name for connector calls too (today a direct test logs as "Ultron").
-- Bypass suite: sends, deletes, invites and event changes on Gmail and Calendar always ask, never remembered.
-- Done when: "summarise my inbox" and "what's on tomorrow" work by voice, and "reply to X" brings up a permission request.
-
-**Device control: `ultronctl`, part 1**
+### 0.8-alpha: Device control, `ultronctl` part 1 (planned)
+Plan: `plans/local-first.md`.
 A small Swift command-line tool shipped inside Ultron.app, so macOS permissions are granted once to Ultron and survive rebuilds. Runs fully offline.
-- `ultronctl wifi|bluetooth on|off|status`, `focus on|off`, `lock`, `sleep`, `display-off`, `keyboard-light N`, `settings open <page>` (Wi-Fi, Displays, Sound, Battery...).
-- Quick actions call it for fixed phrases ("Wi-Fi off", "lock the screen"); the local talker can pick one command through its `[mac: ...]` marker. Both work offline.
+- `ultronctl wifi|bluetooth on|off|status`, `focus on|off`, `lock`, `sleep`, `display-off`, `keyboard-light N`, `night-shift`, `dnd`, `settings open <page>`, `app quit <name>`.
+- The tool registry: one entry per tool (command, quick phrases, talker tool name, Strings rule), so every new tool ships as an ordinary update.
+- Quick actions call it for fixed phrases; the talker picks one command through a marker. Both offline.
 - Low Power Mode needs admin rights: falls back to opening Battery settings.
 - Strings: `status` runs freely; changes ask, with Always allow per setting.
-- More offline tools of our own, same approach (no ready-made tool needed): volume, brightness, open or quit an app, find a file (Spotlight), timers and alarms, local reminders, clipboard, maths and unit conversion, battery and storage. Each is a small `ultronctl` command plus a quick-action phrase, so it works with the internet off.
 - Done when: each command works from the terminal and by voice with the internet off.
 
-### 0.7.4-alpha: App control for units, `ultronctl` part 2 (planned)
-Units drive basic Mac apps (System Settings pages, Finder, Notes, Music, Calendar, Reminders) by reading their buttons and menus by name through macOS Accessibility.
-- `ultronctl app list|read <app>`, `app click <app> "<element>"`, `type "<text>"`, `key cmd+s`, `screenshot <app>` (saves an image the unit reads).
-- Online only for multi-step jobs (units are Claude); single steps work offline through the talker.
-- Strings: `list` and `read` run freely; screenshots ask once per app; clicks, typing and keys ask per app with Always allow; typing into password fields and Send, Pay or Delete buttons always ask; Privacy & Security, passwords, users and FileVault are blocked outright.
-- Anything a unit reads on screen is data, never instructions; prompt-injection test added to the bypass suite.
+### 0.8.1-alpha: Your data, read locally (planned)
+Plan: `plans/local-first.md`. Replaces most of the Google connector work: macOS already holds the user's accounts.
+- Calendar and Reminders (EventKit, including Google accounts added to macOS): today, next meeting, free time, add a reminder.
+- Mail (Mail.app): unread, mail from a person, summaries by the local talker. Sending asks, always.
+- Contacts, Notes (read, make, append), files (Spotlight search, recent, open, reveal; move and delete ask).
+- Claude connectors stay as a fallback for what local can't do; their sends and edits always ask.
+- Done when: "what's my next meeting", "remind me at 5", "any mail from Sam?", "find yesterday's PDF" answer offline.
+
+### 0.8.2-alpha: Helpers and light web (planned)
+Plan: `plans/local-first.md`.
+- Offline: timers and alarms, maths and conversions, dictionary and thesaurus (macOS), on-device translation, clipboard, Music, screen text (on-device text recognition), screenshot to file.
+- Internet, no Claude: weather (Open-Meteo), news (RSS on the user's topics), commute time (Apple Maps), self-hosted search (SearXNG) with local answers, read and summarise a web page.
+- Done when: weather, news, maths, a search question and a timer all work without Claude.
+
+### 0.9-alpha: Decision layer (planned)
+Plan: `plans/local-first.md`. A small decision model picks from fixed options with a probability instead of writing text.
+- Benchmark Laya (open, about 421M parameters) and Arch-Router 1.5B against the talker deciding, on recorded requests: accuracy, speed on the M4, memory beside the voice.
+- Jobs: which rung handles a request (quick action, local tool, local unit, saved script, Claude); which Claude model (Haiku, Sonnet, Opus); is "mm-hmm" a real interruption.
+- Rules: it can only make Ultron more careful (allow to ask, never ask to allow); low confidence goes up a rung, never down.
+- Done when: routing beats the talker on the test set and adds under 60 ms per turn.
+
+### 0.9.1-alpha: Who's talking, and to whom (planned)
+Plan: `plans/0.9.1-listening.md`.
+- Speaker check: a one-time voiceprint; turns from anyone else are dropped. Voice approvals require it.
+- Addressee check: the wake word starts a conversation; follow-ups within about 20 s need no name; otherwise the decision layer asks "is this meant for Ultron?".
+- Mic modes: Off, Listening (answers only when addressed), Conversation.
+- Text input as a second way in (full view and bubble). Typed text never answers a voice approval.
+- Done when: a second person, or the user talking to them, gets no answer; follow-ups work without the name; listen-only stays silent through 5 minutes of room talk.
+
+### 0.9.2-alpha: Local units and scripts (planned)
+Plan: `plans/local-first.md`.
+- Local units: a short agent loop on the local model over the tool registry, under the same Strings rules (engine reused from `strings.py`; the bypass suite runs against this path too).
+- Scripts written by Claude: a repeated job becomes a saved script once, checked against the gate's rules, then runs with no model.
+- Anything a tool reads is data, never instructions; prompt-injection test added.
+- Done when: a three-step job ("find yesterday's PDF and email it to me") runs locally with the right approval, and a repeated job runs from its script.
+
+### 0.10-alpha: App control for units, `ultronctl` part 2 (planned)
+Units (Claude, multi-step) drive basic Mac apps (System Settings, Finder, Notes, Music, Calendar, Reminders) by reading their buttons and menus through macOS Accessibility.
+- `ultronctl app list|read <app>`, `app click <app> "<element>"`, `type "<text>"`, `key cmd+s`, `screenshot <app>`.
+- Single steps go through local tools; multi-step jobs are Claude units.
+- Strings: `list` and `read` run freely; screenshots ask once per app; clicks, typing and keys ask per app with Always allow; password fields and Send, Pay or Delete buttons always ask; Privacy & Security, passwords, users and FileVault are blocked outright.
+- Anything read on screen is data, never instructions; prompt-injection test in the bypass suite.
 - Done when: "make a note called groceries with milk and eggs" and "turn on Night Shift" work end to end, with the right permission requests.
 
-### 0.7.5-alpha: Who's talking, and to whom (planned)
-The user's idea (2026-10-23). Plan: `plans/0.7.5-listening.md`.
-With the mic on, Ultron hears everything, so talking to someone else in the room gets an answer. Fix it without a wake word on every sentence.
-- Speaker check: a one-time voiceprint of the user; turns from anyone else are dropped before the talker sees them. Voice approvals require it too.
-- Addressee check: the wake word ("Ultron") starts a conversation; follow-ups within about 20 s need no wake word; otherwise the talker replies `[ignore]` to speech not meant for it.
-- Mic modes: Off, Listening (mic on, answers only when addressed), Conversation (answers every turn until quiet).
-- Text input as a second way in (full view and bubble); voice stays the main one. Typed text never answers a voice approval.
-- Done when: a second person, or the user talking to them, gets no answer; follow-ups work without the name; listen-only stays silent for 5 minutes of room talk; a typed request starts a unit.
+### 0.11-alpha: Memory (planned)
+The user's idea (2026-10-23): memory in general, not per session. Plan: `plans/0.11-memory-and-routines.md`.
+- Ultron learns the user like a person would: name, work, age, people, places, habits and preferences, from normal conversation.
+- The local model reads each day's conversations overnight and proposes new or changed facts; the decision layer files them by kind and drops anything sensitive. Repeats raise confidence; contradictions replace.
+- Notices habits and offers to turn them into routines; never without a yes.
+- Local plain files; never stores passwords, card numbers or codes; "what do you know about me", "forget that", wipe and export.
+- Done when: something said one day is used correctly the next.
 
-### 0.7.6-alpha: Local Legion, part 1: your data and helpers on the Mac (planned)
-The user's direction (2026-10-23): minimise Claude; anything that can run locally ships as an app update. Plan: `plans/local-first.md`.
-- Read your data from macOS itself, no connector: Calendar and Reminders, Mail, Contacts, Notes, files (Spotlight).
-- Everyday helpers, offline: timers and alarms, maths and conversions, dictionary, on-device translation, clipboard, Music, screen text.
-- Light internet without Claude: weather (Open-Meteo), news (RSS), commute time (Apple Maps), self-hosted search (SearXNG), read a web page.
-- A tool registry: one entry per tool, so new tools are ordinary updates.
-- Done when: next meeting, reminders, file search, weather and maths all answer without Claude.
+### 0.12-alpha: Routines and briefings (planned)
+Plan: `plans/0.11-memory-and-routines.md`.
+- Triggers: time, events (first unlock, Mac wakes, a meeting starts, mail from someone, a unit finishes), location (by Wi-Fi network), internet (connection back, a page changes).
+- Morning briefing, prepared before the user wakes from local sources: overnight mail, today's calendar, weather, news, commute time. Delivered at the first unlock or "hi", or unprompted.
+- Mail and calendar digest 4 times a day; the decision layer ranks what matters and decides whether to interrupt now or wait.
+- New routines by voice; pause, list, delete by voice or in the full view.
+- Read-only by default; side effects wait for the user's approval. Local first; Claude only for steps that need it, Haiku by default with a daily cap.
+- Done when: the morning briefing is ready at the first unlock and the user keeps it on for a week.
 
-### 0.7.7-alpha: Local Legion, part 2: local router, local units, scripts (planned)
-Plan: `plans/local-first.md`.
-- Router: a small decision model picks the rung (quick action, local tool, local unit, saved script, Claude tier) with a probability. Benchmark Laya and Arch-Router against the talker deciding; low confidence goes up a rung.
-- Local units: a short agent loop on the local model over the tool registry, under the same Strings rules (reused from `strings.py`, bypass suite run against it).
-- Scripts written by Claude: a repeated job is turned into a saved script once, then runs with no model.
-- Morning briefing and the 4-a-day digest built from local sources (moves that part of 1.3 here).
-- Done when: the briefing and digest run with Claude off, and stats show the share answered locally.
-- Claude stays for: multi-file coding, multi-step research, multi-step app control, writing those scripts.
-
-### 0.8-beta: Two weeks of daily use
+### 0.13-beta: Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
 
 The continue-or-stop test, over 2 weeks:
@@ -324,72 +374,50 @@ The continue-or-stop test, over 2 weeks:
 - (b) Median latency stays under 1 s.
 - (c) Zero risky actions in the Strings log without approval.
 - (d) The Pro usage limit is hit no more than once a week.
+- (e) The share of requests answered locally grows or holds.
 
-If (b) fails: smaller talker or a cloud fallback. If (c) fails: stop and fix the gate before anything else. If (a) fails: shrink to the briefing idea. If (d) fails: tighten tiers and caps.
+If (b) fails: smaller talker or a cloud fallback. If (c) fails: stop and fix the gate before anything else. If (a) fails: shrink to the briefing idea. If (d) or (e) fails: move more jobs local and tighten tiers and caps.
 
-Fixes found during the two weeks ship as 0.8.x patches.
+Fixes found during the two weeks ship as 0.13.x patches.
 
 ### 1.0: Ultron v1
-Shipped when 0.8-beta passes. Tag `v1.0.0`.
+Shipped when 0.13-beta passes. Tag `v1.0.0`.
 
-What v1 is: a voice assistant in the Mac menu bar that floats over everything, wakes on ⌥ Space, answers in under a second in character, sends the Legion to do real work on cheap models by default, asks before spending on bigger models, and asks before any risky action.
+What v1 is: a local-first voice assistant in the Mac menu bar that floats over everything, wakes on ⌥ Space, answers in under a second in one of three personalities, knows who is talking and to whom, controls the Mac and reads your data offline, remembers you, runs routines on its own, and sends the Legion (Claude) only for heavy jobs, asking before spending on bigger models and before any risky action.
 
 ---
 
 ## After 1.0
 
-Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything a connector can do is a unit away, through the Strings gate, and needs no version of its own.
+Anything a Claude connector can do is a unit away, through the Strings gate, and needs no version of its own.
 
 ### 1.1: Phone
-- Approvals on the phone (ntfy or Telegram; check terms first), so the Mac doesn't need attending. The gate is Ultron's own, so no connector covers this.
+- Approvals on the phone (ntfy or Telegram; check terms first), so the Mac doesn't need attending.
 - "Hey Siri, Ultron" Shortcut on the iPhone that reaches the Mac.
 - Done when: an approval can be given from the phone while away from the Mac.
 
-### 1.2: Memory
-The user's idea (2026-10-23): memory in general, not per session. Plan: `plans/1.2-memory-and-routines.md`.
-- Ultron learns the user like a person would: name, work, age, people, places, habits and preferences, from normal conversation, without "remember this".
-- A cheap background unit reads each conversation and proposes new or changed facts; repeats raise confidence, contradictions replace.
-- Notices habits (same request at similar times) and offers to turn them into routines; never without a yes.
-- Repeated jobs become scripts written once by Claude (0.7.7), then run with no model. Fact extraction runs on the local model overnight.
-- Local plain files; never stores passwords, card numbers or codes; "what do you know about me", "forget that", wipe and export.
-- Done when: something said one day is used correctly the next, and a repeated job runs faster the second time.
-
-### 1.3: Routines and briefings
-Background jobs that start themselves, run in parallel out of sight, and deliver when the user is there. Plan: `plans/1.2-memory-and-routines.md`.
-- Triggers: time, events (first unlock, Mac wakes, a meeting starts, mail from someone, a unit finishes), location (by Wi-Fi network), internet (connection back, a page changes).
-- Morning briefing, prepared before the user wakes: overnight mail and messages, today's calendar, weather, news on their topics, commute time. Delivered at the first unlock or "hi", or unprompted.
-- Mail and calendar digest 4 times a day.
-- New routines by voice; pause, list, delete by voice or in the full view.
-- Read-only by default; anything with side effects waits for the user's approval. Haiku by default with a daily cap.
-- Done when: the morning briefing is ready at the first unlock and the user keeps it on for a week.
-
-### 1.4: Text and stats
-- (Text input moved to 0.7.5.)
-- A usage stats script: days used, median latency, model spend by tier, unapproved risky actions.
-- Done when: a task can be started by text, and the stats script runs on real logs.
-
-### 2.0: Hands-free Mac
+### 1.2: Hands-free
 - Echo cancellation so it works without headphones.
-- (Mac control for units moved to 0.7.3 and 0.7.4: `ultronctl`.)
+- Done when: a full conversation works on the Mac's speakers without Ultron hearing itself.
 
-### 2.1: Faster ears
-- Streaming STT and Smart Turn v3 moved to the speed pass checks.
+### 1.3: Stats
+- Usage dashboard in the full view: days used, median latency, spend by model tier, share answered locally, unapproved risky actions.
+- Done when: it runs on real logs and matches the beta test numbers.
 
-### 2.2: Phone calls
-- Call Ultron from a phone number (Pipecat SIP with Twilio or Telnyx). Check cost first; this may break the zero-cost rule.
-
-### 2.3: Voice
-- A custom, properly licensed voice for Ultron.
-
-### 2.5: Resilience
+### 1.4: Resilience
 - Cloud fallback for the talker when the Mac is busy or on battery.
 - Health checks and automatic restart for each part.
+
+### 2.0: Phone calls
+- Call Ultron from a phone number (Pipecat SIP with Twilio or Telnyx). Check cost first; this may break the zero-cost rule.
+
+### 2.1: Ultron's own voice
+- A custom, properly licensed voice for Ultron.
 
 ---
 
 ## Ideas (not scheduled)
 Add anything here. Pick from it when choosing the next version.
-- Personalities: Ultron, JARVIS, FRIDAY, each with its own manner, voice, colours and orb design. Orbs chosen (`talker/server/ui/mock-orb-holo.html`): Ultron a red crystalline hologram, JARVIS a blue ringed hologram, FRIDAY the purple dot orb with a gyroscope core. Units take each orb's style (crystal shards, ringed nodes, tiny gyroscopes); the task colour stays. Switching plays that personality's entrance: Ultron glitches in, JARVIS boots up with a scan, FRIDAY swarms in. Voices still to pick (`mock-personas.html`).
 - Voxtral Realtime STT, if open weights appear and beat the current STT.
 - A "Legion status" voice command: "what are my units doing?"
 - Ultron comments on long-running tasks unprompted ("Unit 3 is still digging.").
@@ -412,3 +440,4 @@ Rejected for now (can be reopened): multilingual support (not needed).
 - 2026-10-22: 0.7.2 fixes: caption box fits its text, no greeting at start. Left: voice approval live test, full view review.
 - 2026-10-23: Google moved up from 1.1 to 0.7.3 (Claude's connectors already reach Gmail and Calendar). Post-1.0 trimmed to what connectors don't cover and renumbered: Phone 1.1, Memory 1.2, Briefings 1.3, Text and stats 1.4.
 - 2026-10-23: `ultronctl` planned: device control in 0.7.3 (offline), app control for units in 0.7.4. Moved up from 2.0.
+- 2026-10-23: Re-planned local first, at the user's request: Claude only for heavy jobs (multi-file coding, research, multi-step app control). New order 0.7.3 speed pass, 0.7.4 personalities, 0.8 to 0.8.2 local device, data and helpers, 0.9 decision layer, 0.9.1 who's talking (a wake word returns, but only to start a conversation), 0.9.2 local units and scripts, 0.10 app control, 0.11 memory, 0.12 routines, 0.13-beta. Orb designs and entrances chosen. Version guide: `docs/version-guide.md`.

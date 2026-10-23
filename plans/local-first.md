@@ -30,7 +30,7 @@ Only units (tasks) use Claude today.
 ## New local tools (no internet, no Claude)
 Each is a small `ultronctl` command (Swift, inside Ultron.app, so permissions stay with the app), plus a quick phrase and a talker tool name. Adding a tool is one entry in a tool registry, so new tools ship as ordinary app updates.
 
-**Mac and device** (planned in 0.7.3): Wi-Fi, Bluetooth, Focus, lock, sleep, display off, keyboard light, open a Settings page, quit an app, Night Shift, Do Not Disturb.
+**Mac and device** (0.8): Wi-Fi, Bluetooth, Focus, lock, sleep, display off, keyboard light, open a Settings page, quit an app, Night Shift, Do Not Disturb.
 
 **Your data, read from macOS itself**
 - Calendar and Reminders (EventKit; includes Google accounts added to macOS): today's events, next meeting, free time, add a reminder.
@@ -57,7 +57,7 @@ Each is a small `ultronctl` command (Swift, inside Ultron.app, so permissions st
 
 ## Local router (who handles a request)
 A small, fast model that picks a label with a probability instead of writing text:
-- **Laya** (Convai, Apache 2.0): an open decision model (ModernBERT-large, about 421M parameters, about 33 ms on a T4 GPU, reported). Typed questions: pick one option, a score, or yes/no, each with a probability. Candidate for: which rung, which tool, and the 0.7.5 question "is this meant for Ultron?".
+- **Laya** (Convai, Apache 2.0): an open decision model (ModernBERT-large, about 421M parameters, about 33 ms on a T4 GPU, reported). Typed questions: pick one option, a score, or yes/no, each with a probability. Candidate for: which rung, which tool, and the 0.9.1 question "is this meant for Ultron?".
 - **Arch-Router 1.5B** (Katanemo): routes a request to a model by rules written in plain words; about 50 ms in its paper.
 - Fallback: the talker itself picks, as today.
 Benchmark on recorded requests: accuracy, speed on the M4, and memory beside the voice. Low confidence goes one rung up, never down.
@@ -73,7 +73,7 @@ When a Claude unit finishes a job that repeats (a weekly report, sorting Downloa
 ## What stays on Claude
 - Writing and changing code across several files.
 - Multi-step research across many sources.
-- Multi-step app control (0.7.4) and anything needing judgement over many steps.
+- Multi-step app control (0.10) and anything needing judgement over many steps.
 - Writing the scripts above.
 
 ## Done when

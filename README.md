@@ -92,25 +92,27 @@ Everything below is built and runs daily on a MacBook Air. *Alpha* means it work
 
 Nothing here is final. Versions are themes, and they move when something more useful comes up.
 
-**Next**
-- **Speed:** replies in under a second.
-- **0.8-beta:** two weeks of real daily use. It has to earn its place: used most days, fast, zero risky actions without approval, and cheap.
-- **1.0:** shipped when it passes that test.
+Ultron is going **local first**: anything your Mac can do by itself, it does by itself, free and offline. Claude is kept for the heavy jobs (coding, research, long multi-step work).
 
-**Very soon**
-- **0.7.3 Google and device control:** "summarise my inbox", "what's on tomorrow" (through Claude's connectors), and Wi-Fi, Bluetooth, Focus, lock and Settings pages by voice, even offline.
-- **0.7.4 App control:** units can use basic Mac apps (Settings, Finder, Notes, Music) for you, asking before any change.
+| Version | What you get |
+|---|---|
+| 0.7.3 | **Speed:** replies in under a second |
+| 0.7.4 | **Personalities:** switch between Ultron, JARVIS and FRIDAY, each with its own voice, manner and orb |
+| 0.8 | **Device control:** Wi-Fi, Bluetooth, Focus, lock, Settings by voice, offline |
+| 0.8.1 | **Your data, on the Mac:** calendar, reminders, mail, contacts, notes, files, read locally |
+| 0.8.2 | **Helpers:** timers, maths, dictionary, translation, weather, news, commute time, private web search |
+| 0.9 | **Decision layer:** a small, fast model decides who handles each request, so Claude is used only when needed |
+| 0.9.1 | **Who's talking:** answers only you, and only when you're talking to it; type as well as talk |
+| 0.9.2 | **Local helpers that chain steps,** and repeated jobs turned into scripts that run for free |
+| 0.10 | **App control:** helpers can use Mac apps for you, asking before any change |
+| 0.11 | **Memory:** learns your name, work, people and habits over time |
+| 0.12 | **Routines:** a morning briefing ready when you sit down, mail and calendar digests, routines you set by voice |
+| 0.13-beta | Two weeks of real daily use. It has to earn its place |
+| 1.0 | Shipped when it passes that test |
 
-**After 1.0**
+After 1.0: approvals from your phone, works without headphones, usage stats, crash recovery, phone calls, a custom voice.
 
-Anything a Claude connector already does is just a unit away. What's left is what only Ultron can do:
-- **1.1 Phone:** approve requests from your phone; "Hey Siri, Ultron".
-- **1.2 Memory:** remembers what you told it yesterday.
-- **1.3 Briefings:** a morning briefing, spoken in Ultron's voice.
-- **1.4 Text and stats:** type instead of talk; usage stats.
-- **2.x:** works without headphones, faster listening, a custom voice, and keeps running when something crashes.
-
-The detailed plan lives in [ROADMAP.md](ROADMAP.md).
+How each version will be built: [docs/version-guide.md](docs/version-guide.md). The detailed plan lives in [ROADMAP.md](ROADMAP.md).
 
 ## Under the hood
 
