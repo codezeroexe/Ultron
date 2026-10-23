@@ -339,6 +339,7 @@ Trimmed on 2026-10-23 to what Claude's connectors don't already cover. Anything 
 
 ## Ideas (not scheduled)
 Add anything here. Pick from it when choosing the next version.
+- Personalities: Ultron, JARVIS, FRIDAY, each with its own manner, voice, colours and orb design. Mocks: `talker/server/ui/mock-personas.html`, `mock-orb-styles.html` (11 orb designs). Waiting for the user's pick of design per personality.
 - Diarization, if more than one person talks to Ultron.
 - Voxtral Realtime STT, if open weights appear and beat the current STT.
 - A "Legion status" voice command: "what are my units doing?"

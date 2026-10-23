@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Mock: orb designs. Each design = a shell (how the dots sit) + a core (the shape inside). Uses the real orb.js. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orb styles mock</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f2efe9;--soft:#c9c3b8;--dim:#7d7870;--line:rgba(255,255,255,.12);--a:#F09595}
+html,body{margin:0;background:#101011;color:var(--ink);font-family:"JetBrains Mono",ui-monospace,monospace}
+.page{max-width:1260px;margin:0 auto;padding:26px 18px 50px}
+h1{font:500 13px "JetBrains Mono";letter-spacing:.2em;margin:0 0 6px}
+.page>p{font-size:12.5px;color:var(--dim);margin:0 0 16px;line-height:1.6;max-width:920px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.bar span{font-size:11px;color:var(--dim);letter-spacing:.14em;margin-right:4px}
+.bar button,.bar select{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer}
+.bar button.on{border-color:var(--a);color:var(--a)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 45%,var(--glow),transparent 60%),#070708}
+.card canvas{display:block;width:100%;aspect-ratio:1}
+.card .t{padding:10px 14px 4px;font-size:13px}
+.card .t b{color:var(--a);font-weight:500}
+.card .s{padding:0 14px 12px;font-size:11.5px;color:var(--dim);line-height:1.5;min-height:34px}
+.card .mini{float:right;width:44px;height:44px;border-radius:22px;overflow:hidden;background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);margin:8px 12px 0 8px}
+.card .mini canvas{width:44px;height:44px;aspect-ratio:auto}
+.mix{border-style:dashed}
+</style></head><body><div class="page">
+<h1>ORB DESIGNS · MOCK</h1>
+<p>Each design is a <b>shell</b> (how the dots are arranged) plus a <b>core</b> (the shape in the middle). All of them keep the unit patches, satellites, approval strings, mute and summon. The small circle on each card is the same design at corner-orb size. Pick colours at the top; the last card lets you mix any shell with any core.</p>
+<div class="bar"><span>COLOURS</span><div id="pals" style="display:flex;gap:8px"></div>
+  <span style="margin-left:14px">STATE</span><button id="st">Speaking + unit out</button></div>
+<div class="grid" id="grid"></div>
+</div>
+<script src="orb.js"></script>
+<script>
+const PALS = {
+  Ultron: { a: "#F09595", glow: "rgba(226,75,74,.18)", pal: ["#E24B4A", "#F09595", "#A32D2D", "#FCEBEB"], amb: ["#EF9F27", "#FAC775", "#FAEEDA"] },
+  JARVIS: { a: "#8CCBFF", glow: "rgba(63,169,245,.18)", pal: ["#3FA9F5", "#9AD6FF", "#1C5E9A", "#E6F5FF"], amb: ["#E8A93A", "#F5C451", "#FFF1D2"] },
+  FRIDAY: { a: "#D7A8FF", glow: "rgba(177,108,234,.2)", pal: ["#B16CEA", "#D9B3FF", "#5E2D91", "#F5ECFF"], amb: ["#2FBF94", "#6BE3BE", "#DDFBF1"] },
+};
+const DESIGNS = [
+  ["A", "Sphere + Cube", "sphere", "cube", "Ultron today: a rippling ball of dots around a spinning cube."],
+  ["B", "Rings + Gyroscope", "rings", "gyro", "JARVIS pick: dots on latitude lines like a HUD globe, gyroscope rings inside."],
+  ["C", "Flow + Crystal", "flow", "octa", "FRIDAY pick: a slowly flowing liquid sphere around a double pyramid."],
+  ["D", "Grid + Arc reactor", "grid", "reactor", "A wireframe globe (latitude and longitude) around a reactor that faces you."],
+  ["E", "Ringed planet + Icosahedron", "saturn", "icosa", "A small planet of dots with a flat ring around it; a 20-sided core."],
+  ["F", "Spiral + Star", "spiral", "star", "Dots swirl in turning spiral arms, like a galaxy; two interlocked pyramids inside."],
+  ["G", "Rings + Arc reactor", "rings", "reactor", "The calmest JARVIS option: HUD globe with a flat reactor core."],
+  ["H", "Spiral + Crystal", "spiral", "octa", "A livelier FRIDAY: turning spiral arms around the crystal."],
+  ["I", "Grid + Cube", "grid", "cube", "A colder Ultron: the cube inside a wireframe cage."],
+  ["J", "Flow + Icosahedron", "flow", "icosa", "Soft liquid shell with a rounder 20-sided core."],
+  ["K", "Ringed planet + Gyroscope", "saturn", "gyro", "Planet and ring, with gyroscope rings at the heart."],
+];
+const dpr = devicePixelRatio || 1, grid = document.getElementById("grid"), all = [];
+let pal = "Ultron", busy = true;
+function card(code, name, shell, core, desc, mix) {
+  const c = document.createElement("div"); c.className = "card" + (mix ? " mix" : "");
+  c.innerHTML = `<canvas class="big"></canvas><div class="mini"><canvas></canvas></div><div class="t"><b>${code}</b> · <span class="nm">${name}</span></div><div class="s">${desc}</div>`;
+  grid.appendChild(c);
+  const big = c.querySelector("canvas.big"), sm = c.querySelector(".mini canvas");
+  big.width = big.height = 320 * dpr; sm.width = sm.height = 44 * dpr;
+  const o = new Orb(big, .3), m = new Orb(sm, .3); o.detail = 1; m.detail = 0;
+  const it = { c, o, m, shell, core }; all.push(it); return it;
+}
+DESIGNS.forEach(d => card(...d));
+// mixer
+const mx = card("Mix", "your own", "rings", "reactor", "", true);
+mx.c.querySelector(".s").innerHTML = `<select id="sh">${["sphere", "rings", "grid", "flow", "spiral", "saturn"].map(v => `<option>${v}</option>`).join("")}</select>
+  <select id="co">${["cube", "gyro", "octa", "icosa", "star", "reactor"].map(v => `<option>${v}</option>`).join("")}</select>`;
+const sh = document.getElementById("sh"), co = document.getElementById("co"); sh.value = "rings"; co.value = "reactor";
+for (const el of [sh, co]) { el.style.cssText = "font:inherit;font-size:12px;color:#f2efe9;background:#1a1a1c;border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:4px 8px;margin-right:6px";
+  el.onchange = () => { mx.shell = sh.value; mx.core = co.value; apply(); }; }
+function apply() { const P = PALS[pal]; document.documentElement.style.setProperty("--a", P.a);
+  for (const it of all) { it.c.style.setProperty("--glow", P.glow); for (const o of [it.o, it.m]) o.theme(P.pal, P.amb, { shell: it.shell, core: it.core }); } }
+const pals = document.getElementById("pals");
+Object.keys(PALS).forEach(k => { const b = document.createElement("button"); b.textContent = k; b.onclick = () => { pal = k; [...pals.children].forEach(x => x.classList.toggle("on", x === b)); apply(); }; pals.appendChild(b); });
+const H = location.hash.slice(1).split(","); if (PALS[H[0]]) pal = H[0]; if (H[1] === "calm") busy = false;
+[...pals.children].forEach(x => x.classList.toggle("on", x.textContent === pal));
+const stb = document.getElementById("st"); stb.classList.toggle("on", busy); stb.textContent = busy ? "Speaking + unit out" : "Listening, idle";
+stb.onclick = () => { busy = !busy; stb.classList.toggle("on", busy); stb.textContent = busy ? "Speaking + unit out" : "Listening, idle"; };
+apply();
+(function frame(ms) { requestAnimationFrame(frame); const s = ms / 1000;
+  for (const it of all) for (const o of [it.o, it.m]) { o.state = busy ? (s % 4 < 2.4 ? "speak" : "listen") : "listen"; o.units = busy ? [{ id: 4, status: "running" }] : []; o.draw(s); } })(0);
+</script></body></html>

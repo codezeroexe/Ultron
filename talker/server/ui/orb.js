@@ -5,6 +5,13 @@ const MOOD={calm:{sp:1,rip:1,spark:1},cold:{sp:.45,rip:.55,spark:.4},amused:{sp:
 function fib(n){const a=[],g=Math.PI*(3-Math.sqrt(5));for(let i=0;i<n;i++){const y=1-2*(i+.5)/n,r=Math.sqrt(1-y*y);a.push([Math.cos(i*g)*r,y,Math.sin(i*g)*r])}return a}
 const OUT=fib(1500),INN=fib(420);
 const V=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],E=[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+const OV=[[1,0,0],[-1,0,0],[0,1.25,0],[0,-1.25,0],[0,0,1],[0,0,-1]],OE=[[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,4],[4,3],[3,5],[5,2]];
+const IV=(()=>{const f=(1+Math.sqrt(5))/2,v=[];for(const a of[-1,1])for(const b of[-1,1])v.push([0,a,b*f],[a,b*f,0],[b*f,0,a]);return v.map(q=>q.map(c=>c/Math.hypot(...q)*1.2))})(),
+  IE=(()=>{const e=[];for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)if(Math.hypot(IV[i][0]-IV[j][0],IV[i][1]-IV[j][1],IV[i][2]-IV[j][2])<1.3)e.push([i,j]);return e})();
+const SV=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1],[-1,-1,-1],[-1,1,1],[1,-1,1],[1,1,-1]],SE=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3],[4,5],[4,6],[4,7],[5,6],[5,7],[6,7]];
+// personality presets: shell = how the dots are arranged, core = the shape in the middle
+const LOOKS={ultron:{shell:"sphere",core:"cube"},jarvis:{shell:"rings",core:"gyro"},friday:{shell:"flow",core:"octa"}};
+const rgb=h=>{const n=parseInt(h.slice(1),16);return[n>>16,n>>8&255,n&255]};
 function rot(p,ay,ax,az=0){let[a,b,c]=p;let c1=Math.cos(ay),s1=Math.sin(ay);[a,c]=[a*c1+c*s1,-a*s1+c*c1];let c2=Math.cos(ax),s2=Math.sin(ax);[b,c]=[b*c2-c*s2,b*s2+c*c2];let c3=Math.cos(az),s3=Math.sin(az);[a,b]=[a*c3-b*s3,a*s3+b*c3];return[a,b,c]}
 // Points in an order where any first N are spread evenly over the sphere (bit-reversed index),
 // so a lower detail level is a subset of the full orb's points.
@@ -27,7 +34,7 @@ class Orb {
     this.task = 0; this.think = 0; this.appr = 0; this.prog = 0; this.sparks = [];
     this.units = []; this.muted = false; this.disconnected = false;  // units: [{id, status}]; see render()
     this.us = new Map(); this.seen = new Set(); this.pm = new Float32Array(OUT.length); this.pk = new Uint8Array(OUT.length); this.pd = new Float32Array(OUT.length);
-    this.idl = 0; this.mu = 0; this.di = 0; this.ru = 0; this.pp = PAL; this.aa = AMB; this.cm = 0; this.toff = 0; this.ft = null; this.fe = null; this.sumT = null; this.sumReq = false; this._m = { sp: 1, rip: 1, spark: 1 };
+    this.idl = 0; this.mu = 0; this.di = 0; this.ru = 0; this.PAL = PAL; this.AMB = AMB; this.shell = "sphere"; this.core = "cube"; this.pp = PAL; this.aa = AMB; this.cm = 0; this.toff = 0; this.ft = null; this.fe = null; this.sumT = null; this.sumReq = false; this._m = { sp: 1, rip: 1, spark: 1 };
     this.off = document.createElement("canvas"); this.x = this.off.getContext("2d");
     this.lo = document.createElement("canvas"); this.lx = this.lo.getContext("2d");
     this.sats = [0, 1, 2].map(i => ({ tilt: [.9, -.6, .2][i], ph: i * 2.09, sp: [1.1, .8, 1.4][i] }));
@@ -45,6 +52,10 @@ class Orb {
     this.envS = ease(this.envS, this.env, .3); this.k = k; }
   /** One-shot assemble effect: points fly in to their places, core fades up (~0.5 s). */
   summon() { this.sumReq = true; }
+  /** Colour scheme: pal = 4 main colours (base, light, dark, near-white), amb = 3 unit colours (base, light, pale). */
+  /** look: a preset name (ultron, jarvis, friday) or {shell, core}. */
+  theme(pal, amb, look = "ultron") { const l = typeof look === "string" ? LOOKS[look] || LOOKS.ultron : look;
+    this.PAL = pal; this.AMB = amb; this.shell = l.shell || "sphere"; this.core = l.core || "cube"; this.cm = -1; }
   // keep per-unit animation state in step with this.units (same id = same state)
   _sync(t, L) { const us = this.us, seen = this.seen; seen.clear();
     for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; seen.add(u.id); let s = us.get(u.id);
@@ -56,6 +67,19 @@ class Orb {
     const ix = [], dt = []; OUT.forEach((q, i) => { const dp = q[0] * dir[0] + q[1] * dir[1] + q[2] * dir[2]; if (dp > .7) { ix.push(i); dt.push(dp); } });
     return { id, st, t0: t, ts: t, slot, idx: Uint16Array.from(ix), dots: Float32Array.from(dt), tilt: ((h >> 3) % 100 / 100 - .5) * 1.8, tz: ((h >> 11) % 100 / 100 - .5) * .8,
       ph: (h % 628) / 100, sp: .8 + (h >> 7) % 70 / 100, a: (h % 628) / 100, spd: 1, gone: false, vis: 1, al: 1 }; }
+  // where a shell point sits: [x, y, z, radius factor]. Unit patches keep the plain sphere.
+  _shell(q, t, L) { const sh = this.shell; if (sh === "sphere") return [q[0], q[1], q[2], 1];
+    const T2 = 6.283, lon = Math.atan2(q[2], q[0]), rxz = Math.sqrt(1 - q[1] * q[1]);
+    const atLon = (a, y) => { const r = Math.sqrt(1 - y * y); return [Math.cos(a) * r, y, Math.sin(a) * r, 1]; };
+    const lat = () => { const B = L(4, 7), ys = Math.max(-.97, Math.min(.97, Math.round(q[1] * B) / B)), k = Math.sqrt(1 - ys * ys) / Math.max(.05, rxz); return [q[0] * k, ys, q[2] * k, 1]; };
+    if (sh === "flow") return [q[0], q[1], q[2], 1 + .17 * Math.sin(lon * 3 + t * 1.3) * Math.cos(q[1] * 2.2 - t * .9)];
+    if (sh === "rings") return lat();
+    if (sh === "grid") { const B = L(4, 7), M = Math.round(L(6, 12)), ys = Math.round(q[1] * B) / B, ls = Math.round(lon / (T2 / M)) * (T2 / M);
+      return Math.abs(q[1] - ys) * B < Math.abs(lon - ls) / (T2 / M) * .9 ? lat() : atLon(ls, q[1]); }  // nearer line wins, in line spacings
+    if (sh === "spiral") { const A = Math.round(L(4, 6)), tw = 5, ph = Math.round((lon + tw * q[1] + t * .4) / (T2 / A)) * (T2 / A); return atLon(ph - tw * q[1] - t * .4, q[1]); }
+    if (sh === "saturn") { if (Math.abs(q[1]) < .38) { const rr = 1.08 + (q[1] + .38) / .76 * .42; return [Math.cos(lon + t * .15) * rr, 0, Math.sin(lon + t * .15) * rr, 1]; }
+      return [q[0] * .62, q[1] * .62, q[2] * .62, 1]; }
+    return [q[0], q[1], q[2], 1]; }
   resize() {}  // kept for the page: render() sizes its own buffers
   draw(t) { this.step(t); const c = this.cv, x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height); this.render(x, t, c.width / 2, c.height / 2, c.width * this.S, this.detail); }
   /** Draw centred at (cx, cy) with sphere radius R onto ctx. */
@@ -67,7 +91,7 @@ class Orb {
     const sp0 = this.sumT == null ? 1 : clamp((t - this.sumT) / .55), se = 1 - (1 - sp0) ** 3;  // summon progress, eased
     const L = (a, b) => a + (b - a) * d, k = this.disconnected ? 0 : (this.k || 1), isT = this.state === "task", mu = this.mu, ct = Math.max(mu * .7, this.di);
     const m0 = MOOD[this.mood], m = this._m; m.sp = m0.sp; m.rip = m0.rip * (1 - mu); m.spark = m0.spark;
-    if (Math.abs(ct - this.cm) > .004) { this.cm = ct; this.pp = PAL.map(h => tint(h, ct)); this.aa = AMB.map(h => tint(h, ct)); }
+    if (Math.abs(ct - this.cm) > .004) { this.cm = ct; this.pp = this.PAL.map(h => tint(h, ct)); this.aa = this.AMB.map(h => tint(h, ct)); }
     const p = this.pp, am = this.aa, R = R0 * (1 - .15 * this.idl), dim = (1 - .45 * this.idl) * (1 - .4 * this.di);
     const S = Math.ceil(R0 * 4.4); if (this.off.width !== S) { this.off.width = this.off.height = S; this.lo.width = this.lo.height = Math.max(8, Math.round(S / 4)); }
     const x = this.x, c = S / 2, K = this.think, T = this.task, A = this.appr, Ts = this.units.length ? this.ru : T, pulse = .55 + .45 * Math.sin(t * 3);
@@ -92,7 +116,8 @@ class Orb {
       const n1 = Math.sin(q[0] * 2 + t * 2.2 * m.rip) * Math.sin(q[1] * 2.5 - t * 1.8 * m.rip);
       const n2 = Math.sin(q[0] * 4 + t * 3 * m.rip) * Math.sin(q[1] * 5 - t * 2.4 * m.rip) * Math.sin(q[2] * 3 + t * 1.7);
       const kd = pk[i], f = kd === 4 ? 1 + Math.min(1, pd[i]) * .5 : 1;  // failed points drift outward
-      const nz = n1 + (n2 - n1) * d, rr = R * breathe * f * (1 + nz * L(.2, .24) * e * m.rip), r = rot([q[0] * rr, q[1] * rr, q[2] * rr], ay, ax);
+      const [qx, qy, qz, fl] = kd ? [q[0], q[1], q[2], 1] : this._shell(q, t, L);
+      const nz = n1 + (n2 - n1) * d, rr = R * breathe * f * fl * (1 + nz * L(.2, .24) * e * m.rip), r = rot([qx * rr, qy * rr, qz * rr], ay, ax);
       if (kd === 4 && pd[i] < .3) r[0] += Math.sin(Math.floor(t * 24) * 7.7 + Math.floor(r[1] / (R * .12))) * R * .07;  // glitch: a few frames of sideways tearing
       let aa = a;
       if (sp0 < 1) { const u = clamp(sp0 * 1.4 - SG[i]), w = 1 - (1 - u) ** 3; r[0] = SC[i * 3] * R * 2.2 + (r[0] - SC[i * 3] * R * 2.2) * w; r[1] = SC[i * 3 + 1] * R * 2.2 + (r[1] - SC[i * 3 + 1] * R * 2.2) * w; r[2] = SC[i * 3 + 2] * R * 2.2 + (r[2] - SC[i * 3 + 2] * R * 2.2) * w; aa *= .3 + .7 * w; }
@@ -116,8 +141,37 @@ class Orb {
       E.forEach(([i, j], n) => { const on = lit != null && n < lit; x.strokeStyle = on ? am[1] : col; x.lineWidth = on ? w * 1.5 : w;
         x.globalAlpha = se * (on ? .95 : al * (.55 + .45 * ((v[i][2] + v[j][2]) / (4 * size) + .5))); x.beginPath(); x.moveTo(c + v[i][0], c + v[i][1]); x.lineTo(c + v[j][0], c + v[j][1]); x.stroke(); }); };
     const lit = isT ? Math.min(12, Math.floor(this.prog * 12)) : null, w = R * L(1 / 38, 1.6 / 112);
-    cube(cs, cr, cr * .7 + .6, cr * .3, isT ? am[0] : p[0], w, .95, lit);
-    if (d > .02) cube(cs * .5, -cr * 1.4, -cr + .3, .4, p[3], R / 112, .7 * d, null);
+    const wire = (VS, ES, size, a1, a2, a3, col, lw, al, lit) => { const v = VS.map(q => rot([q[0] * size, q[1] * size, q[2] * size], a1, a2, a3));
+      ES.forEach(([i, j], n) => { const on = lit != null && n < lit; x.strokeStyle = on ? am[1] : col; x.lineWidth = on ? lw * 1.5 : lw;
+        x.globalAlpha = se * (on ? .95 : al * (.55 + .45 * ((v[i][2] + v[j][2]) / (4 * size) + .5))); x.beginPath(); x.moveTo(c + v[i][0], c + v[i][1]); x.lineTo(c + v[j][0], c + v[j][1]); x.stroke(); }); };
+    const ring = (size, a1, a2, col, lw, al, from = 0, to = 6.283) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath();
+      for (let i = 0; i <= 48; i++) { const a = from + (to - from) * i / 48, q = rot([Math.cos(a) * size, Math.sin(a) * size, 0], a1, a2);
+        x.globalAlpha = se * al * (.5 + .5 * clamp(q[2] / size * .5 + .5)); i ? x.lineTo(c + q[0], c + q[1]) : x.moveTo(c + q[0], c + q[1]); } x.stroke(); };
+    const co = this.core, main = isT ? am[0] : p[0];
+    if (co === "gyro") {  // gyroscope: rings turning on different axes, a lit arc while a task runs
+      ring(cs * 1.7, cr, .5, main, w, .95); ring(cs * 2.15, -cr * .8 + 1.6, cr * .6, p[1], w * .8, .8);
+      ring(cs * 1.2, cr * 1.6, -cr, p[3], R / 112 * L(2, 1), .8);
+      if (lit) ring(cs * 1.4, 0, 1.2, am[1], w * 1.5, .95, -1.57, -1.57 + lit / 12 * 6.283);
+    } else if (co === "octa") {  // octahedron, an inner one counter-turning
+      wire(OV, OE, cs * 1.45, cr, .4, Math.sin(cr) * .3, main, w, .95, lit);
+      if (d > .02) wire(OV, OE, cs * .7, -cr * 1.4, .3, .2, p[3], R / 112, .7 * d, null);
+    } else if (co === "icosa") {
+      wire(IV, IE, cs * 1.25, cr * .8, cr * .5 + .4, 0, main, w, .9, lit);
+      if (d > .02) wire(OV, OE, cs * .55, -cr * 1.3, .3, .2, p[3], R / 112, .7 * d, null);
+    } else if (co === "star") {  // two interlocked tetrahedra
+      wire(SV, SE, cs * .95, cr, cr * .6 + .5, cr * .2, main, w, .95, lit);
+      if (d > .02) cube(cs * .35, -cr * 1.5, -cr + .3, .4, p[3], R / 112, .7 * d, null);
+    } else if (co === "reactor") {  // faces you, like an arc reactor: rings, ticks and a turning triangle
+      x.lineWidth = w; x.strokeStyle = main;
+      for (const [rad, al, dash, sp] of [[cs * .62, .95, 0, 0], [cs * 1.15, .85, 1, 1], [cs * 1.65, .55, 0, 0]]) {
+        x.globalAlpha = se * al; x.setLineDash(dash ? [rad * .35, rad * .18] : []); x.lineDashOffset = -t * 30 * sp * m.sp * (R / 112); x.beginPath(); x.arc(c, c, rad, 0, 6.283); x.stroke(); }
+      x.setLineDash([]); const tr = cs * 1.0, ta = -cr * .35 - 1.57; x.globalAlpha = se * .9; x.strokeStyle = p[3]; x.beginPath();
+      for (let i = 0; i <= 3; i++) { const a = ta + i * 2.094; i ? x.lineTo(c + Math.cos(a) * tr, c + Math.sin(a) * tr) : x.moveTo(c + Math.cos(a) * tr, c + Math.sin(a) * tr); } x.stroke();
+      if (lit) { x.strokeStyle = am[1]; x.lineWidth = w * 1.6; x.globalAlpha = se * .95; x.beginPath(); x.arc(c, c, cs * 1.95, -1.57, -1.57 + lit / 12 * 6.283); x.stroke(); }
+    } else {
+      cube(cs, cr, cr * .7 + .6, cr * .3, main, w, .95, lit);
+      if (d > .02) cube(cs * .5, -cr * 1.4, -cr + .3, .4, p[3], R / 112, .7 * d, null);
+    }
     pts.filter(q => q[2] >= 0).forEach(dot);
     this.sparks.forEach(s => { s.d += s.v * k; const r = rot([s.q[0] * R * s.d, s.q[1] * R * s.d, s.q[2] * R * s.d], s.ay, s.ax); if (r[2] < -R * .3) return;
       x.globalAlpha = s.life * .9 * clamp((d - .3) / .4); x.fillStyle = s.life > .6 ? p[3] : p[1]; const z = (1 + s.life * 1.6) * R / 112; x.fillRect(c + r[0] - z / 2, c + r[1] - z / 2, z, z); });
@@ -143,7 +197,7 @@ class Orb {
         x.globalAlpha = A * vis * (.6 + .4 * pulse); x.beginPath(); x.arc(sx, sy, R * L(1 / 16, 2.2 / 112), 0, 6.283); x.fill(); } }
     x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
     // compose: halo, glass rim, the drawing, two bloom passes, highlight (as Orb.compose)
-    const r = R * breathe, c0 = isT ? [239, 159, 39] : [226, 75, 74], col0 = c0.map((v, i) => v + ([190, 220, 255][i] - v) * A * .6), gy = (col0[0] * .3 + col0[1] * .59 + col0[2] * .11) * .85,
+    const r = R * breathe, c0 = rgb(isT ? this.AMB[0] : this.PAL[0]), col0 = c0.map((v, i) => v + ([190, 220, 255][i] - v) * A * .6), gy = (col0[0] * .3 + col0[1] * .59 + col0[2] * .11) * .85,
       col = col0.map(v => Math.round(v + (gy - v) * ct)), rgba = a => `rgba(${col[0]},${col[1]},${col[2]},${a})`;
     ctx.save(); ctx.globalCompositeOperation = "lighter";
     g = ctx.createRadialGradient(cx, cy, r * .6, cx, cy, r * 1.75); g.addColorStop(0, rgba((.16 + e * .18) * dim)); g.addColorStop(.5, rgba((.08 + e * .1) * dim)); g.addColorStop(1, rgba(0)); ctx.fillStyle = g; ctx.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);

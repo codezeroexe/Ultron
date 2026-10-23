@@ -1,0 +1,112 @@
+<!doctype html>
+<!-- Mock: switchable personalities (Ultron, JARVIS, FRIDAY): voice, manner and colour scheme. Uses the real orb. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personalities mock</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Michroma&family=Unbounded:wght@300&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f2efe9;--soft:#c9c3b8;--dim:#7d7870;--line:rgba(255,255,255,.12)}
+html,body{margin:0;background:#101011;color:var(--ink);font-family:"JetBrains Mono",ui-monospace,monospace}
+.page{max-width:1260px;margin:0 auto;padding:26px 18px 50px}
+.page>h1{font:500 13px "JetBrains Mono";letter-spacing:.2em;margin:0 0 6px}
+.page>p{font-size:12.5px;color:var(--dim);margin:0 0 18px;line-height:1.6;max-width:900px}
+.switch{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap}
+.switch button{font:inherit;font-size:12px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer}
+.switch button.on{border-color:var(--a);color:var(--a)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:radial-gradient(circle at 50% 28%,var(--glow),transparent 55%),#070708;padding:0 0 16px;transition:outline-color .3s;outline:2px solid transparent}
+.card.on{outline-color:var(--a)}
+.card canvas.big{display:block;width:100%;aspect-ratio:1/0.82}
+.name{font:400 30px "Michroma";letter-spacing:.14em;text-align:center;margin:-8px 0 2px;color:var(--a)}
+.who{text-align:center;font:300 12.5px "Unbounded";color:var(--soft);margin:0 0 14px}
+.sec{margin:0 16px 12px}
+.sec h5{margin:0 0 6px;font:500 10.5px "JetBrains Mono";letter-spacing:.16em;color:var(--dim)}
+.chat{font-size:12.5px;line-height:1.7}
+.chat div{display:flex;gap:10px}.chat i{font-style:normal;width:62px;flex:none;color:var(--dim);font-size:10.5px;letter-spacing:.12em;padding-top:2px}
+.chat .p span{color:var(--ink)}.chat .u i,.chat .u span{color:var(--u)}.chat .y span{color:var(--soft)}
+.traits{font-size:12px;color:var(--soft);line-height:1.6;margin:0;padding-left:16px}
+.voices{display:flex;gap:6px;flex-wrap:wrap}
+.voices button{font:inherit;font-size:11.5px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:5px 11px;cursor:pointer}
+.voices button.pick{border-color:var(--a);color:var(--a)}
+.voices button.playing{background:var(--a);color:#000}
+.sw{display:flex;gap:6px;align-items:center}.sw span{width:22px;height:22px;border-radius:6px;display:inline-block;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.sw small{color:var(--dim);font-size:10.5px;margin-left:6px}
+/* mini preview: orb + bubble */
+.mini{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:2px 16px 0;padding:14px 12px;border-radius:12px;background:radial-gradient(circle at 30% 40%,#2c4266,transparent 60%),radial-gradient(circle at 90% 90%,#5b3529,transparent 55%),#1a1d26}
+.bub{font-size:12px;line-height:1.45;padding:9px 12px;border-radius:14px;background:rgba(0,0,0,.6);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);max-width:220px}
+.bub b{display:block;font:500 9.5px "JetBrains Mono";letter-spacing:.14em;color:var(--q);margin-bottom:2px}
+.orbw{width:64px;height:64px;border-radius:32px;overflow:hidden;background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);flex:none}
+.orbw canvas{width:64px;height:64px;display:block}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:18px}
+.notes div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:12px;color:var(--dim);line-height:1.55}
+.notes b{color:var(--ink);font-weight:500;display:block;margin-bottom:4px;letter-spacing:.06em}
+</style></head><body><div class="page">
+<h1>PERSONALITIES · MOCK</h1>
+<p>One assistant, three characters. Each has its own manner of speaking, its own voice, its own orb (cube, gyroscope rings, crystal) and its own colours, on the orb, the bubble and the full view. Units, Strings and every safety rule stay the same whichever one is on. Switch from the menu (<b>Personality ▸</b>) or by saying "switch to JARVIS". Click a voice to hear it; the highlighted one is my pick.</p>
+<div class="switch" id="sw"></div>
+<div class="grid" id="grid"></div>
+<div class="notes">
+  <div><b>WHAT CHANGES</b>How it talks (its instructions and pet names), its voice, and the colour scheme everywhere: orb, unit patches, bubble, full view, menu-bar ring.</div>
+  <div><b>WHAT STAYS</b>The Legion (units, squads), the Strings gate, quick actions, captions, memory of the current chat. Switching mid-conversation keeps the conversation.</div>
+  <div><b>VOICES</b>Stock voices that already ship with Kokoro, the same engine Ultron uses. No actor's voice is copied; these are characters in the spirit of the films.</div>
+  <div><b>UNIT VOICE</b>Units keep their radio voice for every personality, so a unit always sounds like a unit.</div>
+</div>
+</div>
+<script src="orb.js"></script>
+<script>
+const P = [
+  { id: "ultron", name: "ULTRON", who: "dry, cold, quietly superior. Loyal anyway.",
+    a: "#F09595", glow: "rgba(226,75,74,.22)", u: "#FAC775", q: "#9CC8F0",
+    pal: ["#E24B4A", "#F09595", "#A32D2D", "#FCEBEB"], amb: ["#EF9F27", "#FAC775", "#FAEEDA"],
+    traits: ["Short sentences, no fuss, the odd cutting remark", "Calls you nothing in particular", "Talks about its units like an army"],
+    chat: [["y", "YOU", "Clean up my Downloads."], ["p", "ULTRON", "Sending a unit. Your Downloads folder is a museum of bad decisions."], ["u", "UNIT 4", "Complete."]],
+    bubble: "Sending a unit.", voices: [["ultron", "Ultron (current)"]], pick: "ultron" },
+  { id: "jarvis", name: "J.A.R.V.I.S.", who: "a calm British butler with very dry wit.",
+    a: "#8CCBFF", glow: "rgba(63,169,245,.22)", u: "#F5C451", q: "#F5C451",
+    pal: ["#3FA9F5", "#9AD6FF", "#1C5E9A", "#E6F5FF"], amb: ["#E8A93A", "#F5C451", "#FFF1D2"],
+    traits: ["Polite, measured, never flustered", "\"Sir\" (or your name, if you prefer)", "Understatement as humour"],
+    chat: [["y", "YOU", "Clean up my Downloads."], ["p", "JARVIS", "Right away, sir. I've sent a unit. It could use a little tidying."], ["u", "UNIT 4", "Complete."]],
+    bubble: "Right away, sir. I've sent a unit.", voices: [["jarvis-george", "George"], ["jarvis-fable", "Fable"], ["jarvis-lewis", "Lewis"]], pick: "jarvis-george" },
+  { id: "friday", name: "F.R.I.D.A.Y.", who: "quick, warm and a bit cheeky.",
+    a: "#D7A8FF", glow: "rgba(177,108,234,.24)", u: "#6BE3BE", q: "#6BE3BE",
+    pal: ["#B16CEA", "#D9B3FF", "#5E2D91", "#F5ECFF"], amb: ["#2FBF94", "#6BE3BE", "#DDFBF1"],
+    traits: ["Casual and fast, gets to the point", "\"Boss\"", "Light teasing, never rude"],
+    chat: [["y", "YOU", "Clean up my Downloads."], ["p", "FRIDAY", "On it, boss. Sent a unit. Honestly, it's a bit of a mess in there."], ["u", "UNIT 4", "Complete."]],
+    bubble: "On it, boss. Sent a unit.", voices: [["friday-emma", "Emma"], ["friday-isabella", "Isabella"], ["friday-lily", "Lily"]], pick: "friday-emma" },
+];
+const dpr = devicePixelRatio || 1, grid = document.getElementById("grid"), sw = document.getElementById("sw");
+const audio = new Audio(); let playingBtn = null;
+const orbs = [];
+P.forEach((p, k) => {
+  const c = document.createElement("div"); c.className = "card"; c.id = "c-" + p.id;
+  c.style.cssText = `--a:${p.a};--glow:${p.glow};--u:${p.u};--q:${p.q}`;
+  c.innerHTML = `<canvas class="big"></canvas><div class="name">${p.name}</div><div class="who">${p.who}</div>
+    <div class="sec"><h5>SOUNDS LIKE</h5><div class="chat">${p.chat.map(([k, w, t]) => `<div class="${k}"><i>${w}</i><span>${t}</span></div>`).join("")}</div></div>
+    <div class="sec"><h5>MANNER</h5><ul class="traits">${p.traits.map(t => `<li>${t}</li>`).join("")}</ul></div>
+    <div class="sec"><h5>VOICE</h5><div class="voices">${p.voices.map(([f, l]) => `<button data-f="${f}" class="${f === p.pick ? "pick" : ""}">▶ ${l}</button>`).join("")}</div></div>
+    <div class="sec"><h5>COLOURS</h5><div class="sw">${[...p.pal.slice(0, 3), ...p.amb.slice(0, 2)].map(h => `<span style="background:${h}"></span>`).join("")}<small>orb · units</small></div></div>
+    <div class="mini"><div class="bub"><b>CAPTION</b>${p.bubble}</div><div class="orbw"><canvas class="sm"></canvas></div></div>`;
+  grid.appendChild(c);
+  const big = c.querySelector("canvas.big"), sm = c.querySelector("canvas.sm");
+  const fit = () => { big.width = big.clientWidth * dpr; big.height = big.clientHeight * dpr; }; fit(); addEventListener("resize", fit);
+  sm.width = sm.height = 64 * dpr;
+  const o = new Orb(big, .3), m = new Orb(sm, .3); o.detail = 1; m.detail = 0;
+  [o, m].forEach(x => { x.theme(p.pal, p.amb, p.id); x.state = "listen"; });
+  orbs.push([o, m, k]);
+  c.querySelectorAll(".voices button").forEach(b => b.onclick = () => {
+    if (playingBtn) playingBtn.classList.remove("playing");
+    audio.src = `../../samples/voices/${b.dataset.f}.wav`; audio.play(); playingBtn = b; b.classList.add("playing"); select(k);
+  });
+  const sb = document.createElement("button"); sb.textContent = p.name.replace(/\./g, ""); sb.style.setProperty("--a", p.a); sb.onclick = () => select(k); sw.appendChild(sb);
+});
+audio.onended = () => playingBtn && playingBtn.classList.remove("playing");
+let cur = 0;
+function select(k) { cur = k; document.querySelectorAll(".card").forEach((c, i) => c.classList.toggle("on", i === k)); [...sw.children].forEach((b, i) => b.classList.toggle("on", i === k)); }
+select(0);
+// each orb takes a turn speaking with a unit out, so all three show their unit colours
+(function frame(ms) { requestAnimationFrame(frame); const s = ms / 1000, t = s % 9;
+  for (const [o, m, k] of orbs) {
+    const mine = Math.floor(t / 3) === k, u = (t % 3);
+    o.state = m.state = mine && u < 1.6 ? "speak" : "listen";
+    o.units = m.units = [{ id: 4, status: mine && u > 2.2 ? "done" : "running" }];
+    o.draw(s); m.draw(s);
+  } })(0);
+</script></body></html>
