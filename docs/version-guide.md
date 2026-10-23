@@ -143,7 +143,7 @@ Written 2026-10-23, after the local-first re-plan.
 **Why it matters:** this is the switch that makes local first work. Today the talker decides everything inside its text, which is slow and error-prone. A small decision model picks from fixed options with a probability in one quick pass.
 
 **How to build it well**
-- Candidates: Laya (open, Apache 2.0, about 421M parameters; typed questions: pick one, score, yes/no) and Arch-Router 1.5B (routes by rules written in plain words). Jev is closed, so out.
+- Candidates: Laya (open, Apache 2.0, about 421M parameters; typed questions: pick one, score, yes/no), Arch-Router 1.5B (routes by rules written in plain words), and Apple's on-device model through the Foundation Models framework (typed answers, free, may use the Neural Engine and spare the graphics chip). Jev is closed, so out.
 - Questions it answers, each with a threshold:
   - Which rung? (quick action, local tool, local unit, saved script, Claude)
   - Which Claude model? (Haiku, Sonnet, Opus)
@@ -282,3 +282,6 @@ Written 2026-10-23, after the local-first re-plan.
 - **1.4 Resilience:** a cloud talker fallback (opt-in, costs money), health checks, automatic restarts.
 - **2.0 Phone calls:** Pipecat SIP; check cost against the zero-cost rule first.
 - **2.1 Ultron's own voice:** a custom, properly licensed voice.
+- **3.0 Workers beyond Claude:** make the gate vendor-neutral first (Ultron's own tool layer), then add Codex and Gemini launchers. Without that step, another vendor's agent would run outside the Strings rules.
+- **4.0 Windows:** keep everything above the operating system (backend, gate, orb page) shared; rebuild the app shell and local tools per platform behind the same tool registry, so the talker and router don't know which OS they are on.
+- **5.0 Apple's model as the talker:** add history trimming first (persona, running summary, last turns), since today's sessions grow 15 to 40 tokens a turn from about 1,100. Run the talker benchmark (speed, markers, persona) against it; it already gets a first look as a decision helper in 0.9.

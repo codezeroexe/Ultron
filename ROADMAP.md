@@ -321,7 +321,7 @@ Plan: `plans/local-first.md`.
 
 ### 0.9-alpha: Decision layer (planned)
 Plan: `plans/local-first.md`. A small decision model picks from fixed options with a probability instead of writing text.
-- Benchmark Laya (open, about 421M parameters) and Arch-Router 1.5B against the talker deciding, on recorded requests: accuracy, speed on the M4, memory beside the voice.
+- Benchmark Laya (open, about 421M parameters), Arch-Router 1.5B and Apple's on-device model (Foundation Models framework: free, already on the Mac, typed answers; may run partly on the Neural Engine and leave the graphics chip to the voice) against the talker deciding, on recorded requests: accuracy, speed on the M4, memory beside the voice.
 - Jobs: which rung handles a request (quick action, local tool, local unit, saved script, Claude); which Claude model (Haiku, Sonnet, Opus); is "mm-hmm" a real interruption.
 - Rules: it can only make Ultron more careful (allow to ask, never ask to allow); low confidence goes up a rung, never down.
 - Done when: routing beats the talker on the test set and adds under 60 ms per turn.
@@ -413,6 +413,23 @@ Anything a Claude connector can do is a unit away, through the Strings gate, and
 
 ### 2.1: Ultron's own voice
 - A custom, properly licensed voice for Ultron.
+
+### Far future (ideas with a version, not planned; possible, not committed)
+
+### 3.0: Workers beyond Claude
+- Units from other vendors: Codex and Gemini command-line agents run in their non-interactive modes, one launcher adapter per vendor. Local units stay a worker type too.
+- First move the Strings gate out of Claude Code's hook into Ultron's own tool layer, so every worker acts only through Ultron's tools under the same rules (builds on 0.9.2's shared rule engine).
+- Route by strength and price (for example research to one vendor, code to another); the decision layer picks.
+
+### 4.0: Windows
+- The brain carries over: Python backend, Pipecat, Strings gate, units, the orb page.
+- The body is rebuilt: CUDA instead of MLX (llama.cpp and Kokoro already run there; Whisper or Parakeet on CUDA), a Windows shell for the app (for example Tauri or Electron with the same orb page), and Windows versions of every local tool.
+
+### 5.0: Apple's on-device model as the talker
+- Free and already on the Mac; tuned for Apple chips.
+- Persona: Ultron is sarcastic, not crude, so Apple's built-in guardrails may be fine; test it with the persona prompts from the talker benchmark.
+- Context window (a few thousand tokens): measured 2026-10-23 from the talker log, a session starts at about 1,100 tokens (persona plus first turn) and reached about 2,500 after 25 turns, growing 15 to 40 tokens a turn. That fits with history trimming (keep the persona, a summary, and the last turns). Check the current model's limits first.
+- Swift only: the app hosts it and serves the talker to the backend.
 
 ---
 
