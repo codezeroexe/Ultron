@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.2--alpha-FAC775?style=flat-square&labelColor=17171a">
+  <img alt="version" src="https://img.shields.io/badge/version-0.19--alpha-FAC775?style=flat-square&labelColor=17171a">
   <img alt="platform" src="https://img.shields.io/badge/macOS-Apple%20silicon-9CC8F0?style=flat-square&labelColor=17171a">
-  <img alt="status" src="https://img.shields.io/badge/status-alpha%2C%20in%20daily%20testing-F09595?style=flat-square&labelColor=17171a">
+  <img alt="status" src="https://img.shields.io/badge/status-alpha%2C%20Mac%20shakedown%20next-F09595?style=flat-square&labelColor=17171a">
 </p>
 
 ---
@@ -14,13 +14,17 @@
 
 Ultron is a voice assistant for the Mac, in the spirit of J.A.R.V.I.S. from the Iron Man films.
 
-You press **⌥ Space**, a glowing orb appears in the corner of your screen, and you just talk to it. It answers out loud, in character, usually in about a second. Small things it does on the spot: *"turn the brightness down"*, *"what's my battery at?"*, *"open Safari"*.
+You press **⌥ Space** (or just say its name), a small orb drops out from under the MacBook's notch, and you just talk to it. It answers out loud, in character, usually in about a second. Small things it does on the spot: *"turn the brightness down"*, *"what's my battery at?"*, *"open Safari"*.
 
 For real work (*"find the biggest files in my Downloads"*, *"read these release notes and tell me if I should update"*) it doesn't try to do everything itself. It **sends out a unit**: a separate AI worker that goes off, does the job in the background, and reports back. You keep talking while the units work. You can watch them orbit the orb as little amber satellites.
 
 And because an assistant that can touch your computer should never act behind your back, every step a unit takes passes through a checkpoint called **Strings**. Reading a file is fine. Deleting one, sending something, or changing a setting means Ultron asks you first, and you answer with a click or just by saying *"yes"* or *"no"*.
 
 ## See it
+
+> These screenshots show the 0.7.2 look. The notch design (0.15) replaces the corner orb; new screenshots come after the Mac shakedown.
+
+<!-- TODO screenshots for 0.15+: notch resting / summoned / listening / speaking / needs you, full view grown from the notch, Routines, Memory, Settings (power modes) -->
 
 <table>
 <tr>
@@ -72,51 +76,47 @@ Three things shaped how it's built:
 
 The name: for a while it was going to be **Prometheus**, the figure from Greek myth who stole fire from the gods and handed it to humans, which felt right for something that brings godlike AI down to your desk. (Its Stark-style backronym: **P**ersonal **R**obot **O**f **M**ine, **E**xtremely **T**alkative, **H**andles **E**rrands, **U**sually **S**ober.) Ultron won because of the Strings joke.
 
-## Where it is now: 0.7.2-alpha
+## Where it is now: 0.19-alpha
 
-Everything below is built and runs daily on a MacBook Air. *Alpha* means it works, but it's still being tuned and things can break.
+0.1 to 0.7.2 run daily on a MacBook Air. 0.7.3 to 0.19 are built and self-tested, and are being tried on the Mac now (0.13, the shakedown). *Alpha* means it works, but it's still being tuned and things can break.
 
-| Version | What it added |
-|---|---|
-| 0.1 | Talking: hears you, thinks, answers out loud, all on the Mac |
-| 0.2 | Strings, the permission checkpoint |
-| 0.3 | Units: background workers that report back |
-| 0.4 | Unit, Squad and Legion sizes, so it stays cheap |
-| 0.5 | A first pass at speed (about 1.5 to 2 s per reply; the target is under 1 s) |
-| 0.6 | The floating glass orb in the menu bar, ⌥ Space to summon, quick Mac actions |
-| 0.7 | The Legion: units on the orb, radio chirps, a unit voice, several units at once |
-| 0.7.1 | Fewer interruptions: looking around never asks, "always allow" for low-risk things, battery and storage, offline handling |
-| 0.7.2 | The caption bubble, permission requests answered by click or voice, the new full view |
+| Version | What it added | On the Mac |
+|---|---|---|
+| 0.1 to 0.7.2 | Talking, Strings, units and the Legion, the orb, quick Mac actions, the caption bubble, the full view | in daily use |
+| 0.7.3 | Speed pass: Gemma 4 E2B talker, about 1.2 to 1.4 s per reply | measured |
+| 0.7.4 | **Personalities:** Ultron, JARVIS and FRIDAY, each with its own voice, manner and orb | tried |
+| 0.8 to 0.8.2 | **Device control, your data, helpers:** Wi-Fi, Bluetooth, Night Shift, lock; calendar, reminders, mail, contacts, notes, files; weather, news, maths, timers in the Clock app, dictionary, travel time. Offline where it can be | to test |
+| 0.9 to 0.9.2 | **Decision layer, who's talking, local units:** answers only when addressed, typed input, small jobs done on the Mac, repeated jobs saved as scripts | router measured |
+| 0.10 | **App control** through Accessibility, asking before any change | to test |
+| 0.11 | **Memory:** learns your name, people and habits overnight; "what do you know about me", "forget" | to test |
+| 0.12 | **Routines:** morning briefing at the first unlock, digests, routines set by voice | to test |
+| 0.13 | **Shakedown:** one script tests everything on the Mac (`talker/shakedown.sh`) | now |
+| 0.14 | **Power-aware:** Plugged in, Balanced and Saver modes, the model sleeps when idle in Saver, quiet during calls, "what did you hear today" | to test |
+| 0.15 | **The notch:** the orb drops out from under the notch, captions and approvals come out of it, the full view grows from it | to test |
+| 0.16 | **Knows what you're looking at:** "summarise this", "remind me about this page"; **undo** the last change | to test |
+| 0.17 | **In your apps:** "Ask Ultron About This" in the right-click Services menu, `ultron://` links, writing help on selected text | to test |
+| 0.18 | **Messages and small proactive help:** read and send texts (sending always asks); battery, disk, leave-now and backup lines | to test |
+| 0.19 | **Apple's on-device model, tried** for the decision layer, against the current one | to measure |
+
+Also built early: phone approvals (1.1), usage stats (1.3), crash recovery (1.4).
 
 ## Roadmap
 
-Nothing here is final. Versions are themes, and they move when something more useful comes up.
+Nothing here is final. Versions are themes, and they move when something more useful comes up. Ultron is **local first** and **laptop first**: what the Mac can do by itself it does offline, nothing heavy runs on battery, and nothing draws when idle. Claude is kept for the heavy jobs.
 
-Ultron is going **local first**: anything your Mac can do by itself, it does by itself, free and offline. Claude is kept for the heavy jobs (coding, research, long multi-step work).
+<p align="center"><img src="docs/media/roadmap.svg" alt="Roadmap image (from the 0.7.2 plan; to be redrawn)" width="100%"></p>
 
-<p align="center"><img src="docs/media/roadmap.svg" alt="Roadmap: 8 of 32 versions shipped. Now building 0.7.2, the orb bubble. Next: 0.7.3 replies in under a second, 0.7.4 personalities, 0.8 device control, 0.8.1 your data read locally, 0.8.2 helpers, 0.9 decision layer. Toward v1: 0.9.1 who's talking, 0.9.2 local units, 0.10 app control, 0.11 memory, 0.12 routines, 0.13 beta, 1.0. After v1: phone, hands-free, stats, resilience, phone calls, own voice. Far future: other AI workers, Windows, Apple's on-device model as the talker, a native core." width="100%"></p>
-
-<details><summary>What each version brings</summary>
+<sub>The roadmap image above is from the earlier plan and will be redrawn with the new screenshots.</sub>
 
 | Version | What you get |
 |---|---|
-| 0.7.3 | **Speed:** replies in under a second |
-| 0.7.4 | **Personalities:** switch between Ultron, JARVIS and FRIDAY, each with its own voice, manner and orb |
-| 0.8 | **Device control:** Wi-Fi, Bluetooth, Focus, lock, Settings by voice, offline |
-| 0.8.1 | **Your data, on the Mac:** calendar, reminders, mail, contacts, notes, files, read locally |
-| 0.8.2 | **Helpers:** timers, maths, dictionary, translation, weather, news, commute time, private web search |
-| 0.9 | **Decision layer:** a small, fast model decides who handles each request, so Claude is used only when needed |
-| 0.9.1 | **Who's talking:** answers only you, and only when you're talking to it; type as well as talk |
-| 0.9.2 | **Local helpers that chain steps,** and repeated jobs turned into scripts that run for free |
-| 0.10 | **App control:** helpers can use Mac apps for you, asking before any change |
-| 0.11 | **Memory:** learns your name, work, people and habits over time |
-| 0.12 | **Routines:** a morning briefing ready when you sit down, mail and calendar digests, routines you set by voice |
-| 0.13-beta | Two weeks of real daily use. It has to earn its place |
+| 0.20-beta | Two weeks of real daily use. It has to earn its place |
 | 1.0 | Shipped when it passes that test |
-| 1.1 to 2.1 | Approvals from your phone, works without headphones, usage stats, crash recovery, phone calls, a custom voice |
-| 3.0 to 6.0 | Far future, not planned: other AI workers (Codex, Gemini), Windows, Apple's on-device model as the talker, a native core (Rust and Swift, no Python) |
-
-</details>
+| 1.2 | Works without headphones (echo cancellation) |
+| 1.5 | Meeting notes, plugged in only: a call transcribed locally, action items to Reminders |
+| 1.6 | Search your files by meaning, indexed while plugged in |
+| 2.0, 2.1 | Phone calls to Ultron, a custom voice |
+| 3.0 to 6.0 | Far future, not planned: other AI workers (Codex, Gemini), Windows, Apple's on-device model as the talker, a native core |
 
 How each version will be built: [docs/version-guide.md](docs/version-guide.md). The detailed plan lives in [ROADMAP.md](ROADMAP.md).
 
@@ -132,7 +132,8 @@ For the curious, here's what each part runs on.
 | Wiring | Streams audio in and out in real time | [Pipecat](https://github.com/pipecat-ai/pipecat), WebRTC, FastAPI |
 | Units | Do the actual work, in the background | [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude -p`): Haiku for units, Sonnet for squads, Opus for the Legion |
 | Strings | Checks every unit action, asks you when needed | A Claude Code `PreToolUse` hook in Python |
-| The orb | The menu-bar app, glass window, hotkeys, caption bubble | Swift, AppKit, Liquid Glass, WebKit |
+| The orb | The menu-bar app, the notch, hotkeys, caption bubble, Services menu, `ultron://` links | Swift, AppKit, Liquid Glass, WebKit |
+| Mac reach | Calendar, reminders, contacts, Accessibility, the mic and camera in use, Apple's on-device model | `ultronctl`, a small Swift tool (EventKit, Contacts, Vision, MapKit, CoreAudio, Foundation Models) |
 | The visuals | The particle orb and the full view | Plain HTML, Canvas 2D and JavaScript, no framework |
 
 **Repository layout**
@@ -154,8 +155,9 @@ This is a personal project in alpha, so setup is hands-on. You'll need:
 - Python with [uv](https://github.com/astral-sh/uv)
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code), signed in, for the units
 - Xcode Command Line Tools, to build the orb app
+- macOS 26 (the app targets it; Apple's on-device model needs Apple Intelligence on)
 
-Then start the voice with `talker/run.sh`, and build and open the app as described in [mac/README.md](mac/README.md). Once built, the menu-bar app starts the voice by itself.
+Then start the voice with `talker/run.sh`, and build and open the app as described in [mac/README.md](mac/README.md). Once built, the menu-bar app starts the voice by itself. To check everything on your Mac in one go: `talker/shakedown.sh` (add `--live` with Ultron running).
 
 ## Credits
 
