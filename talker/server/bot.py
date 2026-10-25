@@ -146,6 +146,7 @@ PENDING = []  # task results that ended while no page was connected; reported to
 async def route_task_event(event):
     """Send a task event to the session that started the task, else the newest session, else keep the result."""
     usage_stats.record_task(event)  # 1.3: one requests.jsonl line when a task ends (script, local or Claude)
+    routines.SCHED.task_event(event)  # 0.12: a unit finishing can start a routine
     owner = next((m for m in SESSIONS if event["id"] in m.mine), SESSIONS[-1] if SESSIONS else None)
     if owner:
         await owner.on_task_event(event)
@@ -283,7 +284,7 @@ async def run_bot(webrtc_connection):
             enable_metrics=True,
             enable_usage_metrics=True,
         ),
-        observers=[RTVIObserver(rtvi), UserBotLatencyLogObserver(), StageTimer(VAD_STOP)],
+        observers=[RTVIObserver(rtvi), UserBotLatencyLogObserver(), StageTimer(VAD_STOP), RoutineTurns()],
         idle_timeout_secs=None,  # an assistant left open shouldn't hang up after 5 min of silence
     )
 
@@ -314,6 +315,7 @@ async def run_bot(webrtc_connection):
         # No spoken greeting: the page's summon animation and chirp say Ultron is on.
         while PENDING:  # results that finished while no page was connected: report them in this session
             await marker.on_task_event(PENDING.pop(0))
+        await routines.SCHED.session_ready()  # 0.12: say what routines held while no page was connected
 
     # SmallWebRTC's event is on_client_disconnected; ending the task frees the session's TTS worker.
     @transport.event_handler("on_client_disconnected")
@@ -486,6 +488,73 @@ async def set_location(d: dict):
 @app.get("/api/location", include_in_schema=False)
 async def get_location():
     return {"location": place.get(), "name": place.name()}
+
+
+# ---------- 0.12 routines and briefings (routines.py, briefing.py) ----------
+import routines
+
+
+class RoutineTurns(BaseObserver):
+    """After each of the user's turns that reaches Ultron (past the Listening check), once the reply is said, tell
+    the scheduler: the first turn of the day brings the morning briefing, and anything held is said then."""
+
+    def __init__(self):
+        super().__init__()
+        self.replied, self.waiting = asyncio.Event(), None
+
+    async def on_push_frame(self, data):
+        if isinstance(data.frame, TranscriptionFrame) and isinstance(data.source, Addressee):
+            self.replied.clear()
+            if not (self.waiting and not self.waiting.done()):
+                self.waiting = asyncio.create_task(self._after_reply())
+        elif isinstance(data.frame, BotStoppedSpeakingFrame):
+            self.replied.set()
+
+    async def _after_reply(self):
+        try:
+            await asyncio.wait_for(self.replied.wait(), 10)
+        except asyncio.TimeoutError:
+            pass
+        await routines.SCHED.event("turn")
+
+
+async def routine_speak(text):
+    """A routine's line, said in every connected session in a quiet moment. False when none is connected."""
+    live = [m for m in SESSIONS if m.queue]
+    for m in live:
+        await m._quiet()
+        await m.queue([TTSSpeakFrame(text)])
+    return bool(live)
+
+
+routines.ENV.speak = routine_speak
+routines.ENV.present = lambda: any(m.queue for m in SESSIONS)
+routines.ENV.start_unit = lambda brief: TASKS.start(brief)
+
+
+@app.on_event("startup")
+async def _start_routines():
+    routines.SCHED.start()  # time triggers each minute, Wi-Fi and internet every two minutes
+
+
+@app.post("/api/event", include_in_schema=False)
+async def routine_event(d: dict, request: Request):
+    """The Mac app reports unlock and wake (mac/Sources/Ultron/Events.swift); routines on those events run."""
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    name = str(d.get("event", ""))
+    if name not in routines.EVENTS and not (name.startswith("wifi:") and 5 < len(name) <= 65 and "|" not in name):
+        return JSONResponse({"error": "unknown event"}, 400)
+    await routines.SCHED.event(name)
+    return {"ok": True}
+
+
+@app.get("/api/routines", include_in_schema=False)
+async def get_routines():
+    """Every routine, for the full view."""
+    return [{"name": r["name"], "when": routines.say_trigger(r["trigger"]), "does": routines.say_action(r["action"]),
+             "enabled": r.get("enabled", True), "last_run": r.get("last_run")} for r in routines.load()]
+# ---------- end of 0.12 ----------
 
 
 @app.post("/api/say", include_in_schema=False)
