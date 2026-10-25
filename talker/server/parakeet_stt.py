@@ -32,7 +32,7 @@ def transcribe(name, audio):
     model = load(name)
     if len(audio) < model.preprocessor_config.hop_length:
         return ""
-    mel = get_logmel(mx.array(audio, dtype=mx.bfloat16), model.preprocessor_config)
+    mel = get_logmel(mx.array(audio), model.preprocessor_config)  # float32, as parakeet_mlx.load_audio returns (bfloat16 breaks its STFT)
     return model.generate(mel)[0].text.strip()
 
 
