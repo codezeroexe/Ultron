@@ -154,10 +154,9 @@ class Worker:
             return {"error": "MLX not available"}
         try:
             self.model = load_model(model_name)
-            self.voice = voice
-            self.pipe = self.model._get_pipeline(voice[0])
-            self.pack = self.pipe.load_voice(voice)
-            self.unit_pack = self.pipe.load_voice(UNIT_VOICE)  # same language pipeline ("a"), a different speaker
+            self.unit_pipe = self.model._get_pipeline(UNIT_VOICE[0])
+            self.unit_pack = self.unit_pipe.load_voice(UNIT_VOICE)  # units keep their voice whatever the personality
+            self.set_voice(voice)
             # Test generation to ensure everything works
             warm = list(self.model.generate(text="test", voice=voice, speed=1.0, lang_code=voice[0]))
             prosody.speak(self.model, self.pipe, self.pack, "Ready... now.")  # warm the prosody path too
@@ -165,6 +164,12 @@ class Worker:
         except Exception as e:
             return {"error": str(e)}
     
+    def set_voice(self, voice):
+        """Personality switch: the next sentence uses this voice. The prefix is the language: "a" US, "b" British."""
+        self.voice = voice
+        self.pipe = self.model._get_pipeline(voice[0])
+        self.pack = self.pipe.load_voice(voice)
+
     def generate(self, text):
         try:
             if not self.model:
@@ -183,10 +188,14 @@ class Worker:
             gap = np.zeros(int(SR * max(0.0, GAP_SECS - (TAIL_SECS if ROOM else 0))), dtype=np.float32)  # tail rings inside the gap
             parts = []  # gap goes after each sentence, so Pipecat chunks and in-chunk sentences space alike
             for i, sent in enumerate(sentences):
-                audio = prosody.speak(self.model, self.pipe, self.unit_pack if unit else self.pack, sent, speed, style)
+                try:
+                    audio = prosody.speak(self.model, self.unit_pipe if unit else self.pipe, self.unit_pack if unit else self.pack, sent, speed, style)
+                except Exception:
+                    audio = None  # e.g. a phoneme set prosody can't plan: the plain path below
                 if audio is None:  # prosody could not plan it: plain Kokoro. Voice prefix is the language code: "b" British.
                     audio = np.concatenate([np.array(r.audio, copy=True).reshape(-1) for r in
-                                            self.model.generate(text=sent, voice=UNIT_VOICE if unit else self.voice, speed=speed, lang_code=self.voice[0])] or [np.zeros(0)])
+                                            self.model.generate(text=sent, voice=UNIT_VOICE if unit else self.voice, speed=speed,
+                                                                            lang_code=(UNIT_VOICE if unit else self.voice)[0])] or [np.zeros(0)])
                 if not audio.size or np.max(np.abs(audio)) < 1e-6:
                     continue
                 audio = trim(audio)
@@ -215,6 +224,12 @@ def main():
             elif req["cmd"] == "generate":
                 resp = worker.generate(req["text"])
                 resp["id"] = req.get("id")
+            elif req["cmd"] == "voice":
+                try:
+                    worker.set_voice(req["voice"])
+                except Exception as e:  # no reply line: the service reads replies only for init and generate
+                    print(f"voice {req['voice']!r} failed: {e}", file=sys.stderr, flush=True)
+                continue
             elif req["cmd"] == "stop":
                 continue  # not streaming, nothing to stop
             else:

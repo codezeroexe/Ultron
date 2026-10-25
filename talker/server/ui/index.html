@@ -65,7 +65,7 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 .bottom{position:fixed;left:5vw;right:2vw;bottom:24px;display:flex;align-items:center;gap:22px;font-size:11.5px;color:var(--dim)}
 .micw{display:flex;align-items:center;gap:10px;color:var(--red);font:inherit;background:none;border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:3px 12px 3px 10px;cursor:pointer}.micw:hover{background:rgba(255,255,255,.06)}.micw.off{color:var(--dim)}
 .mic{display:flex;gap:3px;align-items:center;height:18px}
-.mic b{width:3px;background:#F09595;border-radius:2px;height:20%}
+.mic b{width:3px;background:var(--red);border-radius:2px;height:20%}
 .ok{display:flex;align-items:center;gap:7px}.ok b{width:7px;height:7px;border-radius:50%;background:var(--green)}.ok.off b{background:#6f6f74}
 #wake{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(0,0,0,.35);cursor:pointer;font-size:14px;letter-spacing:.12em;color:var(--soft);z-index:5}
 #wake b{font-weight:400;font-size:12px;color:var(--dim);letter-spacing:0}
@@ -81,7 +81,7 @@ html.morphing .top,html.morphing .convo,html.morphing .col,html.morphing .bottom
 html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
 </style><script>if(/[?&]shell=mac\b/.test(location.search))document.documentElement.className="shell orb"</script></head><body>
 <div class="bg" id="bg"></div><div class="vig"></div>
-<div class="top"><span class="brand">ULTRON</span><span class="pill"><b></b><span id="hd">asleep</span></span><span class="mood" id="mood">calm</span><span class="sp"></span>
+<div class="top"><span class="brand" id="brand">ULTRON</span><span class="pill"><b></b><span id="hd">asleep</span></span><span class="mood" id="mood">calm</span><span class="sp"></span>
 <span class="keys"><span><kbd>⌥ Space</kbd> mute / unmute</span><span><kbd>⌥ ⇧ Space</kbd> back to orb</span><span><kbd>esc</kbd> orb, again to hide</span></span><span class="clock" id="clock"></span></div>
 <canvas id="big" width="900" height="900"></canvas><canvas id="morph"></canvas>
 <div class="convo" id="convo"></div>
@@ -100,6 +100,7 @@ const orb = new Orb($("big"), .28); orb.ext = 0;
 // The corner bubble shows the light version of the orb, the full view the detailed one.
 const orbLook = m => { orb.detail = m === "orb" ? 0 : 1; orb.S = m === "orb" ? .3 : .28; };
 const SHELL = document.documentElement.classList.contains("shell");
+let who = { id: "ultron", short: "ULTRON" };  // the personality (0.7.4); set from /api/personality
 orbLook(SHELL ? "orb" : "full");
 let mood = "calm", state = "idle", muted = SHELL, micTrack = null, micStream = null, dc = null, mode = SHELL ? "orb" : "full", connected = false, conn = null, retryT = 0;
 orb.disconnected = SHELL && !connected;  // grey and frozen until the app is connected
@@ -161,7 +162,7 @@ function morphEase(t) { const [x1, y1, x2, y2] = [.32, .72, 0, 1], bez = (u, a, 
 // Shrinking ends when the app makes the page small again: switch to the corner look before that frame paints.
 addEventListener("resize", () => { if (morph && !morph.full && innerWidth < 300) setMode("orb"); });
 let hidden = SHELL;  // orb window away: skip drawing. The app starts it hidden (⌥ Space summons it) and keeps the page running.
-window.ultron = { setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { if (v && hidden) { orb.summon(); chirp("summon"); } hidden = !v; } /* window comes up: assemble + chirp */, state: () => ({ ...snap(), mode, hidden }), answer: (id, answer) => decide(String(id), answer) };  // the app's native bubble was clicked
+window.ultron = { setPersonality: id => fetch("/api/personality/" + id, { method: "POST" }), setMode, morph: startMorph, setMic, toggleMic: () => setMic(muted), setVisible: v => { if (v && hidden) { orb.summon(); chirp("summon"); } hidden = !v; } /* window comes up: assemble + chirp */, state: () => ({ ...snap(), mode, hidden }), answer: (id, answer) => decide(String(id), answer) };  // the app's native bubble was clicked
 // orb canvas backing size follows its CSS size x devicePixelRatio (shell only; the browser keeps 900)
 function fit() { if (!SHELL) return; const s = Math.min(1100, Math.round($("big").clientWidth * devicePixelRatio)); if (s > 0 && s !== $("big").width) { $("big").width = $("big").height = s; orb.resize(); } }
 let fitT = 0;  // resize the canvas once the window settles, not on every frame of the app's transition
@@ -334,7 +335,7 @@ let liveYou = null;  // your turn while you are still speaking (live words)
 function addTurn(who, text) { turns.push({ who, text, base: "" }); if (turns.length > 8) turns.shift(); drawConvo(); }
 function drawConvo() {
   const tail = turns.slice(-4);
-  $("convo").innerHTML = tail.map((t, i) => `<div class="turn ${t.who}${i === tail.length - 1 ? " now" : ""}"><div class="who">${t.who.toUpperCase()}</div><div class="what">${esc(t.text).replace(/\*([^*]+)\*/g, "<i>$1</i>")}${i === tail.length - 1 && t.who === "ultron" && state === "speak" ? '<span class="caret"></span>' : ""}</div></div>`).join("");
+  $("convo").innerHTML = tail.map((t, i) => `<div class="turn ${t.who}${i === tail.length - 1 ? " now" : ""}"><div class="who">${t.who === "ultron" ? who.short : t.who.toUpperCase()}</div><div class="what">${esc(t.text).replace(/\*([^*]+)\*/g, "<i>$1</i>")}${i === tail.length - 1 && t.who === "ultron" && state === "speak" ? '<span class="caret"></span>' : ""}</div></div>`).join("");
 }
 const caps = new CaptionSync((p, c, cur) => {
   if (!cur || !c) return;
@@ -358,7 +359,8 @@ function onMessage(m) {
     // bot-tts-text is ignored: Pipecat sends it after the sentence has played. Captions come from "caption" server messages.
     // bot-started/stopped-speaking ignored: orb state follows the analyser (see meter)
     case "server-message":
-      if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
+      if (d.type === "personality") { setPersonality(d, true); chirp("summon"); }
+      else if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
       else if (d.type === "task") onTask(d);
       else if (d.type === "caption") { const tag = /^\s*\[(\w+)\]/.exec(d.text || ""); caps.push(d.text || "", d.dur, clk(), tag?.[1] === "unit");
         post({ type: "caption", text: String(d.text || "").replace(/^\s*\[\w+\]\s*/, ""), dur: d.dur, unit: tag?.[1] === "unit" }); }
@@ -416,6 +418,16 @@ async function wake() {
   })();
 }
 if (SHELL) { fit(); start(); } else $("wake").onclick = start;
+// ---- personality (0.7.4): look, colours and name; the server switches manner and voice ----
+function setPersonality(p, entrance) {
+  who = { ...p, short: p.name.replace(/\./g, "") };
+  entrance ? orb.morph(p.pal, p.amb, p.id) : orb.theme(p.pal, p.amb, p.id);
+  document.documentElement.style.setProperty("--red", p.accent);
+  $("brand").textContent = who.short; document.title = p.name; drawConvo();
+  post({ type: "personality", id: p.id, name: who.short, accent: p.accent, all: whoAll });
+}
+let whoAll = [];  // every personality, for the app's menu
+fetch("/api/personality").then(r => r.json()).then(d => { whoAll = d.all.map(p => ({ id: p.id, name: p.name.replace(/\./g, "") })); setPersonality(d.current, false); }).catch(() => {});
 $("micw").onclick = e => { setMic(muted); e.currentTarget.blur(); };  // full view mic button, same as ⌥ Space there; blur so Space stays free
 addEventListener("keydown", e => {
   if (e.code === "Space" && micTrack && !SHELL) { e.preventDefault(); setMic(muted); }  // the app uses ⌥ Space only
@@ -428,6 +440,6 @@ let lastDraw = -1e9;
 (function draw(t) {
   requestAnimationFrame(draw);  // first, so one bad frame can't stop the orb for good
   if (morph && morphFrame(t)) lastDraw = t;  // every frame while the app morphs
-  else if (!hidden && t - lastDraw >= 1000 / (FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }
+  else if (!hidden && t - lastDraw >= 1000 / (orb.mo ? 60 : FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }  // a personality entrance (orb.mo) runs at 60/s
 })(0);
 </script></body></html>

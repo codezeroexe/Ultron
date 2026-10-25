@@ -21,7 +21,7 @@ import time
 from pipecat_ai_small_webrtc_prebuilt.frontend import SmallWebRTCPrebuiltUI
 from pipecat.observers.loggers.user_bot_latency_log_observer import UserBotLatencyLogObserver
 from pipecat.observers.base_observer import BaseObserver
-from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame,
+from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame, TTSSpeakFrame,
                                    UserStartedSpeakingFrame, UserStoppedSpeakingFrame, VADUserStoppedSpeakingFrame)
 from loguru import logger
 
@@ -38,7 +38,7 @@ from pipecat.services.openai.llm import OpenAILLMService
 from pipecat.services.whisper.stt import WhisperSTTServiceMLX, MLXModel
 from parakeet_stt import ParakeetSTTServiceMLX
 from pipecat.transports.base_transport import TransportParams
-from pipecat.processors.frameworks.rtvi import RTVIConfig, RTVIObserver, RTVIProcessor
+from pipecat.processors.frameworks.rtvi import RTVIConfig, RTVIObserver, RTVIProcessor, RTVIServerMessageFrame
 from pipecat.transports.network.small_webrtc import SmallWebRTCTransport
 from pipecat.transports.network.webrtc_connection import IceServer, SmallWebRTCConnection
 from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
@@ -47,6 +47,7 @@ from tts_mlx_isolated import TTSMLXIsolated
 from tasks import TaskRunner, usage_today
 import gate
 from taskmarker import ControlWords, TaskMarker
+import personality
 
 load_dotenv(override=True)
 
@@ -58,9 +59,7 @@ pcs_map: Dict[str, SmallWebRTCConnection] = {}
 ice_servers = []
 
 
-SYSTEM_INSTRUCTION = (Path(__file__).parent.parent / "persona.md").read_text()
 TTS_MODEL = os.getenv("ULTRON_TTS", "mlx-community/Kokoro-82M-bf16")  # v1d + mood tags; Qwen3 clone was too slow on the Air (choppy)
-VOICE = os.getenv("ULTRON_VOICE", "am_michael,am_onyx")  # Kokoro only
 # Whisper small: 0.24 s/turn vs 1.0 s for large-v3-turbo, same accuracy in tests. Streamed Parakeet
 # (ULTRON_STT=mlx-community/parakeet-tdt-0.6b-v3) gives live words but misheard the user's voice (2026-10-25).
 STT_MODEL = os.getenv("ULTRON_STT", "mlx-community/whisper-small-mlx")
@@ -70,6 +69,11 @@ LLM_URL = os.getenv("ULTRON_LLM_URL", "http://127.0.0.1:8080/v1")  # llama-serve
 
 # Reply-time log: one line per turn, user stopped speaking -> bot started speaking, plus a per-stage TURN line.
 logger.add(Path(__file__).parent / "latency.log", filter=lambda r: "LATENCY" in r["message"] or r["message"].startswith("TURN"), level="DEBUG")
+
+
+def instructions(pid):
+    # ponytail: time is fixed at session start (or the last personality switch); add a clock tool for long sessions
+    return personality.prompt(pid) + f"\nThe current local date and time is {datetime.now():%A %d %B %Y, %H:%M}."
 
 
 class StageTimer(BaseObserver):
@@ -166,7 +170,8 @@ async def run_bot(webrtc_connection):
 
     stt = ParakeetSTTServiceMLX(model=STT_MODEL) if PARAKEET else WhisperSTTServiceMLX(model=STT_MODEL)
 
-    tts = TTSMLXIsolated(model=TTS_MODEL, voice=VOICE, sample_rate=24000)
+    who = personality.current()
+    tts = TTSMLXIsolated(model=TTS_MODEL, voice=personality.ALL[who]["voice"], sample_rate=24000)
     # tts = TTSMLXIsolated(model="Marvis-AI/marvis-tts-250m-v0.1", voice=None)
 
     llm = OpenAILLMService(
@@ -183,8 +188,7 @@ async def run_bot(webrtc_connection):
             {
                 "role": "user",
                 # ponytail: time is fixed at session start; add a clock tool if sessions run for hours
-                "content": SYSTEM_INSTRUCTION
-                + f"\nThe current local date and time is {datetime.now():%A %d %B %Y, %H:%M}.",
+                "content": instructions(who),
             }
         ],
     )
@@ -236,6 +240,17 @@ async def run_bot(webrtc_connection):
 
     marker.queue = task.queue_frames
 
+    async def apply_personality(pid):
+        """A switch from any page, the menu or by voice: new instructions and voice, same conversation."""
+        msgs = context.get_messages()
+        msgs[0] = {**msgs[0], "content": instructions(pid)}
+        context.set_messages(msgs)
+        tts.set_voice(personality.ALL[pid]["voice"])
+        await task.queue_frames([RTVIServerMessageFrame(data={"type": "personality", **personality.public(pid)}),
+                                 TTSSpeakFrame(personality.ALL[pid]["intro"])])
+
+    personality.listeners.add(apply_personality)
+
     @rtvi.event_handler("on_client_ready")
     async def on_client_ready(rtvi):
         await rtvi.set_bot_ready()
@@ -249,6 +264,7 @@ async def run_bot(webrtc_connection):
         logger.info("Client disconnected, ending session (its tasks keep running)")
         if marker in SESSIONS:
             SESSIONS.remove(marker)
+        personality.listeners.discard(apply_personality)
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)
@@ -326,6 +342,20 @@ async def stats():
     return {"today": usage_today(), "reply_median": round(times[len(times) // 2], 2) if times else None}
 
 
+@app.get("/api/personality", include_in_schema=False)
+async def get_personality():
+    """The current personality and the list, for the page and the menu."""
+    return {"current": personality.public(personality.current()), "all": [personality.public(p) for p in personality.ALL]}
+
+
+@app.post("/api/personality/{pid}", include_in_schema=False)
+async def set_personality(pid: str):
+    """Switch (menu, page, scripts): every connected session changes voice and manner."""
+    if not await personality.switch(pid):
+        return {"ok": False, "error": f"unknown personality {pid!r}"}
+    return {"ok": True, "current": personality.public(pid)}
+
+
 @app.get("/api/wallpaper", include_in_schema=False)
 async def wallpaper():
     """The current desktop picture, blurred behind the presence view. Read live, never copied into the repo."""
@@ -396,7 +426,7 @@ if __name__ == "__main__":
     # first turn of each session (the first reply's llm stage took about 3 s, later ones about 0.2 s).
     import json, urllib.request
     try:
-        warm = json.dumps({"model": "ultron", "max_tokens": 1, "messages": [{"role": "user", "content": SYSTEM_INSTRUCTION}]})
+        warm = json.dumps({"model": "ultron", "max_tokens": 1, "messages": [{"role": "user", "content": personality.prompt(personality.current())}]})
         urllib.request.urlopen(urllib.request.Request(LLM_URL + "/chat/completions", warm.encode(),
                                                       {"Content-Type": "application/json"}), timeout=60).read()
     except Exception as e:

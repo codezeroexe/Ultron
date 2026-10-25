@@ -3,7 +3,10 @@ Task: a fake client speaks a recorded request, then waits for the task to start,
     uv run python test_e2e.py path/to/request.wav [seconds]
 Speed: speaks five questions (macOS `say`), cutting in on one reply, then checks latency.log:
 median reply under LIMIT s, and Ultron's audio stops within 0.3 s when talked over.
-    uv run python test_e2e.py --speed [limit]"""
+    uv run python test_e2e.py --speed [limit]
+Personality: says "Switch to JARVIS." and a question; checks the switch, JARVIS's intro line and a reply, then
+switches back to the personality that was on.
+    uv run python test_e2e.py --personality"""
 import asyncio
 import json
 import sys
@@ -16,7 +19,7 @@ from aiortc import RTCPeerConnection, RTCSessionDescription
 from aiortc.contrib.media import MediaBlackhole, MediaPlayer
 
 
-async def main(wav, secs):
+async def main(wav, secs, check=True):
     pc = RTCPeerConnection()
     dc = pc.createDataChannel("chat", ordered=True)
     pc.addTrack(MediaPlayer(wav).audio)
@@ -61,6 +64,8 @@ async def main(wav, secs):
             await asyncio.sleep(4)  # let the spoken report finish
             break
     await pc.close()
+    if not check:
+        return seen
 
     tasks = [d for k, d in seen if k == "server-message" and d.get("type") == "task"]
     assert any(k == "user-transcription" for k, _ in seen), "bot never heard the request"
@@ -78,20 +83,50 @@ CUT_IN = 1  # this question's reply gets talked over: the next question starts 2
 LOG = Path(__file__).parent / "latency.log"
 
 
-def speed_wav(path):
-    """The questions, each followed by room for the reply; one gap is short so the next question interrupts."""
+def phrases_wav(path, phrases, gaps):
+    """Each phrase spoken by macOS `say`, followed by its gap in seconds (room for the reply)."""
     import subprocess, tempfile, wave
     out = wave.open(str(path), "wb")
     out.setnchannels(1), out.setsampwidth(2), out.setframerate(16000)
     out.writeframes(b"\0\0" * 16000 * 3)
     with tempfile.TemporaryDirectory() as d:
-        for i, q in enumerate(QUESTIONS):
+        for i, (q, gap) in enumerate(zip(phrases, gaps)):
             f = f"{d}/q{i}.wav"
             subprocess.run(["say", "-o", f, "--data-format=LEI16@16000", q], check=True)
             w = wave.open(f)
             out.writeframes(w.readframes(w.getnframes()))
-            out.writeframes(b"\0\0" * int(16000 * (2.5 if i == CUT_IN else 9)))
+            out.writeframes(b"\0\0" * int(16000 * gap))
     out.close()
+
+
+def speed_wav(path):
+    """The questions, each followed by room for the reply; one gap is short so the next question interrupts."""
+    phrases_wav(path, QUESTIONS, [2.5 if i == CUT_IN else 9 for i in range(len(QUESTIONS))])
+
+
+API = "http://localhost:7860/api/personality"
+
+
+async def personality_check():
+    import tempfile
+    was = json.load(urllib.request.urlopen(API))["current"]["id"]
+    bad = json.load(urllib.request.urlopen(urllib.request.Request(API + "/nobody", b"", method="POST")))
+    assert bad["ok"] is False, bad
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+            phrases_wav(f.name, ["Switch to JARVIS.", "How are you today?"], [6, 9])
+            seen = await main(f.name, 26, check=False)
+        assert json.load(urllib.request.urlopen(API))["current"]["id"] == "jarvis", "server did not switch"
+    finally:
+        urllib.request.urlopen(urllib.request.Request(f"{API}/{was}", b"", method="POST"))
+    switches = [d for k, d in seen if k == "server-message" and d.get("type") == "personality"]
+    spoken = [d["text"] for k, d in seen if k == "bot-tts-text"]
+    assert switches and switches[0]["id"] == "jarvis", f"no switch message: {switches}"
+    assert any("service" in t for t in spoken), f"JARVIS's intro was not spoken: {spoken}"
+    heard = [d["text"] for k, d in seen if k == "user-transcription"]
+    assert any("how are you" in t.lower() for t in heard), f"the question was not heard: {heard}"
+    assert len(spoken) >= 2, f"no reply after the switch: {spoken}"
+    print(f"check ok (switched back to {was})")
 
 
 async def speed(limit):
@@ -115,7 +150,9 @@ async def speed(limit):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--speed":
+    if sys.argv[1] == "--personality":
+        asyncio.run(personality_check())
+    elif sys.argv[1] == "--speed":
         asyncio.run(speed(float(sys.argv[2]) if len(sys.argv) > 2 else 2.0))
     else:
         asyncio.run(main(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 150))

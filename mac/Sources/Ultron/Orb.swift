@@ -39,6 +39,9 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     static let margin: CGFloat = 16
 
     private(set) var page = PageState()
+    /// The personality the page reports (0.7.4), the list for the menu, and its accent colour for the menu-bar ring.
+    private(set) var personality = "ultron", accent: NSColor?
+    private(set) var personalities: [(id: String, name: String)] = []
     var onState: (() -> Void)?
     /// Caption / approval messages from the page, for the bubble.
     var onBubble: (([String: Any]) -> Void)?
@@ -292,6 +295,12 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         onState?()
     }
 
+    /// Menu pick: the page asks the server, which switches every session and answers with the new look.
+    func setPersonality(_ id: String) {
+        let q = String(data: (try? JSONEncoder().encode(id)) ?? Data(), encoding: .utf8) ?? "\"\""
+        js("ultron.setPersonality(\(q))")
+    }
+
     /// The user clicked in the native bubble: the page posts the decision with its token.
     func answer(_ id: String, _ answer: String) {
         let q = { (s: String) in String(data: (try? JSONEncoder().encode(s)) ?? Data(), encoding: .utf8) ?? "\"\"" }
@@ -323,6 +332,15 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                              connected: msg["connected"] as? Bool ?? false)
             onState?()
         case "caption", "approval", "approval_done": onBubble?(msg)
+        case "personality":
+            personality = msg["id"] as? String ?? personality
+            if let all = msg["all"] as? [[String: Any]] {
+                personalities = all.compactMap { p in (p["id"] as? String).map { (id: $0, name: p["name"] as? String ?? $0) } }
+            }
+            if let h = (msg["accent"] as? String)?.dropFirst(), let v = UInt32(h, radix: 16) {
+                accent = NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+            }
+            onState?()
         case "expand": setMode(full: true)
         case "collapse": setMode(full: false)
         case "taskDone", "attention":

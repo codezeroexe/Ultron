@@ -80,7 +80,7 @@ Update (same day): Claude is the builder, not the user. Build goes from 5 to 7, 
 **Scope of v1:** you talk to Ultron by voice with headphones. A local talker answers in about 1 second and can be interrupted. Real tasks go to `claude -p` in the background. The talker acknowledges at once and announces the result when it arrives. Risky actions inside Claude open a macOS dialog that you click. Text and phone come later.
 
 **Main parts**
-1. `talker/`: a Pipecat app forked from kwindla/macos-local-voice-agents. Silero VAD, Smart Turn, MLX Whisper, a 4B talker on an OpenAI-compatible local server (LM Studio or mlx-lm), and Kokoro TTS with a deep voice. The persona lives in `talker/persona.md`.
+1. `talker/`: a Pipecat app forked from kwindla/macos-local-voice-agents. Silero VAD, Smart Turn, MLX Whisper, a 4B talker on an OpenAI-compatible local server (LM Studio or mlx-lm), and Kokoro TTS with a deep voice. The personalities live in `talker/personalities/` (one file each), their shared rules in `talker/rules.md`.
 2. `talker/start_task`: the only tool the talker has. It validates the brief, spawns `claude -p "<brief>" --output-format json --append-system-prompt-file worker.md` as an asyncio subprocess, and returns the result through Pipecat's async function result.
 3. `worker.md`: tells Claude it is a worker. Terse factual results, no persona.
 4. `.claude/hooks/strings.py`: a PreToolUse allowlist gate (same as before). For a risky call, the hook itself shows a macOS dialog (`display dialog` with Approve and Deny buttons) and waits. It denies by default on timeout, and logs to `~/.strings/log.jsonl`. Settings: `matcher ".*"`, `timeout 300`, `onFailure "block"`.
@@ -113,7 +113,7 @@ Update (same day): Claude is the builder, not the user. Build goes from 5 to 7, 
 - **M1 (voice loop):** built, waiting on the user's live test.
   - Code is in `talker/`, forked from kwindla/macos-local-voice-agents (Pipecat 0.0.81, pinned).
   - Talker: Gemma 3n E4B 4-bit MLX in LM Studio. STT: Whisper large-v3-turbo q4. TTS: Kokoro, default voice `bm_lewis`. Turn detection: Smart Turn v2 and Silero.
-  - Changes from the fork: Ultron persona (`talker/persona.md`), British voice support, the built-in web client at http://localhost:7860 (no npm), no external STUN server, a reply-time log at `talker/server/latency.log`, and `talker/run.sh`.
+  - Changes from the fork: Ultron persona (now `talker/personalities/ultron.md` and `talker/rules.md`), British voice support, the built-in web client at http://localhost:7860 (no npm), no external STUN server, a reply-time log at `talker/server/latency.log`, and `talker/run.sh`.
   - Blocker: the LM Studio server requires an API token. The user puts it in `talker/server/.env` as `LM_API_TOKEN`.
   - Note: logged latency starts when voice detection marks the end of speech. Real voice-to-voice is about 0.2 s more (VAD `stop_secs`).
 - **Voice update (same day):** Ultron now speaks with Qwen3-TTS 0.6B Base, cloning the original v1d voice from `talker/tts/ref_v1d.wav`. The v1d voice is synthetic, built from Kokoro voices; no real person's voice is used.

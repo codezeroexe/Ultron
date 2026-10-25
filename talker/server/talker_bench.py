@@ -16,8 +16,10 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+import personality
+
 LLM_URL = os.getenv("ULTRON_LLM_URL", "http://127.0.0.1:8080/v1")
-PERSONA = (Path(__file__).parent.parent / "persona.md").read_text()
+PERSONA = personality.prompt(os.getenv("ULTRON_PERSONALITY", "ultron"))  # bench another: ULTRON_PERSONALITY=jarvis
 LOG = Path(__file__).parent / "talker_bench.log"
 
 # (prompt, expected markers). Each expected item is ("task", None) for any task, or ("mac", "volume 30") for an

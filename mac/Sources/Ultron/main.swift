@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var bubble = BubbleController(orb: orb)
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
-    var talk, presence, corner, captions, mute, restart, startStop, login: NSMenuItem!
+    var talk, presence, corner, captions, mute, restart, startStop, login, persona: NSMenuItem!
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menu.delegate = self
@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         corner = add("Orb at top", #selector(toggleCorner))
         captions = add("Show captions", #selector(toggleCaptions))
         mute = add("Mute", #selector(muteMic))
+        persona = add("Personality", #selector(noop))
+        persona.submenu = NSMenu()
         menu.addItem(.separator())
         restart = add("Restart Ultron", #selector(restartBackend))
         startStop = add("Stop Ultron", #selector(toggleBackend))
@@ -98,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bubble.captionsChanged()
     }
     @objc func muteMic() { orb.setMic(false) }
+    @objc func pickPersonality(_ i: NSMenuItem) { if let id = i.representedObject as? String { orb.setPersonality(id) } }
     @objc func toggleCorner() { orb.atTop.toggle() }
     @objc func togglePanel() { orb.visible ? orb.hide() : orb.show() }
     @objc func restartBackend() { backend.note("menu: Restart Ultron"); backend.owned ? backend.restart() : orb.load() }  // attached: only reload
@@ -116,6 +119,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         corner.state = orb.atTop ? .on : .off
         captions.state = (UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true) ? .on : .off
         mute.isEnabled = orb.page.mic
+        persona.submenu?.removeAllItems()
+        for p in orb.personalities {
+            let i = NSMenuItem(title: p.name, action: #selector(pickPersonality(_:)), keyEquivalent: "")
+            i.target = self; i.representedObject = p.id; i.state = p.id == orb.personality ? .on : .off
+            persona.submenu?.addItem(i)
+        }
+        persona.isEnabled = !orb.personalities.isEmpty  // filled in once the page has loaded
         talk.title = orb.page.mic ? "Mic on (⌥ Space)" : "Mic off: ⌥ Space to talk"
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         let down = backend.status == .stopped || backend.status == .failed
@@ -135,7 +145,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let ring = NSBezierPath(ovalIn: r.insetBy(dx: 3.5, dy: 3.5))
             ring.lineWidth = 1.6
             NSColor.labelColor.setStroke(); NSColor.labelColor.setFill()
+            (self.orb.accent ?? .labelColor).setStroke()  // the ring takes the personality's colour
             ring.stroke()
+            NSColor.labelColor.setStroke()
             if filled && !stopped { ring.fill() }
             if units > 0 {
                 let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .bold),

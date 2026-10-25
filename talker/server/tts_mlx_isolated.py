@@ -116,6 +116,13 @@ class TTSMLXIsolated(TTSService):
         logger.info(f"TTS worker ready: {self._model_name}")
         return True
 
+    def set_voice(self, voice):
+        """Personality switch: the worker uses this voice from the next sentence; a new worker starts with it."""
+        self._voice = voice
+        self._settings["voice"] = voice
+        if self._initialized and self._process and self._process.poll() is None and "kokoro" in self._worker_cmd()[-1]:
+            self._write({"cmd": "voice", "voice": voice})
+
     def can_generate_metrics(self) -> bool:
         return True
 

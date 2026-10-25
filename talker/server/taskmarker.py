@@ -15,6 +15,7 @@ from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 
 import gate
 import mac_actions
+import personality
 from tasks import report_message
 
 MOODS = {"calm", "slow", "cold", "amused", "quick"}
@@ -34,18 +35,18 @@ CLAIM = re.compile(r"\b(send(ing)?( out)? (a|the|another|my|some|two|three) (uni
 QUIT = re.compile(r"\b(quit|close|kill|exit|force[- ]quit)\b", re.I)
 # Whole-utterance phrases that put Ultron to sleep: the mic mutes until the user wakes it (space or a click).
 # Whole utterance only, so "how do I stop a process" is still a normal question.
-SLEEP = re.compile(r"^\W*(ok(ay)?\W+|alright\W+)?((hey\W+)?ultron\W+)?(please\W+)?("
+SLEEP = re.compile(r"^\W*(ok(ay)?\W+|alright\W+)?((hey\W+)?(?:ultron|jarvis|friday)\W+)?(please\W+)?("
                    r"go (offline|to sleep|dark|quiet)|shut ?down|shut up|power (down|off)|turn (yourself )?off|"
                    r"stop( listening| now)?|mute yourself|sleep|that'?s (all|it)|good ?night|good ?bye|bye( bye)?|"
                    r"(you can )?(go|log) off|be quiet|stand down)"
-                   r"(\W+(now|for now|ultron|please|for (a bit|a while|the (day|night))))*\W*$", re.I)
+                   r"(\W+(now|for now|(?:ultron|jarvis|friday)|please|for (a bit|a while|the (day|night))))*\W*$", re.I)
 
 
 # Whole-utterance phrases that grow or shrink the menu-bar app's orb window.
-_TAIL = r"(\W+(now|please|ultron))*\W*$"
-EXPAND = re.compile(r"^\W*((hey\W+)?ultron\W+)?(please\W+)?(show (me|yourself|up)|open up|come (out|here)|expand|"
+_TAIL = r"(\W+(now|please|(?:ultron|jarvis|friday)))*\W*$"
+EXPAND = re.compile(r"^\W*((hey\W+)?(?:ultron|jarvis|friday)\W+)?(please\W+)?(show (me|yourself|up)|open up|come (out|here)|expand|"
                     r"(go |switch )?(to )?full ?screen( mode)?|get bigger|show (the )?(full|big) (view|screen))" + _TAIL, re.I)
-COLLAPSE = re.compile(r"^\W*((hey\W+)?ultron\W+)?(please\W+)?(hide( yourself)?|minimi[sz]e|go small|get smaller|shrink|"
+COLLAPSE = re.compile(r"^\W*((hey\W+)?(?:ultron|jarvis|friday)\W+)?(please\W+)?(hide( yourself)?|minimi[sz]e|go small|get smaller|shrink|"
                       r"collapse|close( (it|this|the window|full ?screen))?|exit full ?screen|go back( to (the )?orb)?)" + _TAIL, re.I)
 
 
@@ -160,6 +161,12 @@ class ControlWords(FrameProcessor):
                 and (answer := await gate.voice(frame.text))):
             logger.info(f"Approval by voice ({frame.text.strip()!r}): {answer}")
             await self.push_frame(TTSSpeakFrame(SAID[answer]))
+            return
+        # "Switch to JARVIS": every session changes voice and manner; the new one says its intro line.
+        pid = personality.parse_switch(frame.text) if isinstance(frame, TranscriptionFrame) else None
+        if pid:
+            logger.info(f"Personality switch heard ({frame.text.strip()!r}): {pid}")
+            await personality.switch(pid)
             return
         kind = control_phrase(frame.text) if isinstance(frame, TranscriptionFrame) else None
         if kind:
@@ -590,4 +597,19 @@ if __name__ == "__main__":  # self-check for the marker filter
     asyncio.run(mac_check())
     f = MarkerFilter()
     assert f.feed("[calm] Done. [approve: 3]") == ("[calm] Done. ", [("mood", "calm"), ("approve", "3")])
+
+    async def switch_check():  # "switch to JARVIS" switches and never reaches the talker; names work in control phrases
+        switched, out = [], []
+        async def fake_switch(pid): switched.append(pid); return True
+        real, personality.switch = personality.switch, fake_switch
+        cw = ControlWords()
+        async def cpush(frame, direction=None): out.append(frame)
+        cw.push_frame = cpush
+        for t in ["Switch to JARVIS.", "Friday mode", "what day is friday"]:
+            await cw.process_frame(TranscriptionFrame(t, "u", "now"), FrameDirection.DOWNSTREAM)
+        personality.switch = real
+        assert switched == ["jarvis", "friday"], switched
+        assert len(out) == 1 and out[0].text == "what day is friday", out  # only the question goes on
+        assert control_phrase("hey jarvis go to sleep") == "sleep" and control_phrase("friday, show me") == "expand"
+    asyncio.run(switch_check())
     print("check ok")
