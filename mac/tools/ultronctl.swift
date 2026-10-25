@@ -31,6 +31,10 @@ func wait(_ secs: Double = 15, _ done: () -> Bool) -> Bool {
     return done()
 }
 
+/// Holds a value a completion handler sets. Handlers that macOS may mark @Sendable can't assign a captured var,
+/// but they can set a property on a captured object.
+final class Box<T> { var v: T?; init() {} }
+
 func sym<T>(_ lib: String, _ name: String, _ type: T.Type) -> T? {
     guard let h = dlopen(lib, RTLD_NOW), let p = dlsym(h, name) else { return nil }
     return unsafeBitCast(p, to: type)
@@ -112,10 +116,10 @@ func lock() -> Never {
 let store = EKEventStore()
 
 func access(_ type: EKEntityType) -> Bool {
-    var granted: Bool?
-    if type == .event { store.requestFullAccessToEvents { ok, _ in granted = ok } }
-    else { store.requestFullAccessToReminders { ok, _ in granted = ok } }
-    return wait(60) { granted != nil } && granted == true
+    let granted = Box<Bool>()
+    if type == .event { store.requestFullAccessToEvents { ok, _ in granted.v = ok } }
+    else { store.requestFullAccessToReminders { ok, _ in granted.v = ok } }
+    return wait(60) { granted.v != nil } && granted.v == true
 }
 
 func events(_ from: String, _ to: String) -> Never {
@@ -129,10 +133,10 @@ func events(_ from: String, _ to: String) -> Never {
 
 func reminders() -> Never {
     guard access(.reminder) else { fail("No reminders access. Allow Ultron in System Settings, Privacy and Security, Reminders.") }
-    var items: [EKReminder]?
-    store.fetchReminders(matching: store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)) { items = $0 }
-    guard wait(15, { items != nil }) else { fail("Reminders didn't answer.") }
-    json((items ?? []).prefix(50).map { r -> [String: Any] in
+    let items = Box<[EKReminder]>()
+    store.fetchReminders(matching: store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)) { items.v = $0 ?? [] }
+    guard wait(15, { items.v != nil }) else { fail("Reminders didn't answer.") }
+    json((items.v ?? []).prefix(50).map { r -> [String: Any] in
         let due = r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
         return ["title": r.title ?? "", "due": due.map { iso.string(from: $0) } ?? "", "list": r.calendar.title]
     })
@@ -155,9 +159,9 @@ func remind(_ title: String, _ due: String?) -> Never {
 // MARK: contacts, dictionary, screen text, travel time
 func contact(_ name: String) -> Never {
     let cs = CNContactStore()
-    var granted: Bool?
-    cs.requestAccess(for: .contacts) { ok, _ in granted = ok }
-    guard wait(60, { granted != nil }), granted == true else { fail("No contacts access. Allow Ultron in System Settings, Privacy and Security, Contacts.") }
+    let granted = Box<Bool>()
+    cs.requestAccess(for: .contacts) { ok, _ in granted.v = ok }
+    guard wait(60, { granted.v != nil }), granted.v == true else { fail("No contacts access. Allow Ultron in System Settings, Privacy and Security, Contacts.") }
     let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey, CNContactEmailAddressesKey, CNContactOrganizationNameKey] as [CNKeyDescriptor]
     let found = (try? cs.unifiedContacts(matching: CNContact.predicateForContacts(matchingName: name), keysToFetch: keys)) ?? []
     json(found.prefix(5).map { c -> [String: Any] in ["name": "\(c.givenName) \(c.familyName)".trimmingCharacters(in: .whitespaces),
@@ -184,16 +188,16 @@ func eta(_ lat: Double, _ lon: Double, _ dest: String) -> Never {
     let s = MKLocalSearch.Request()
     s.naturalLanguageQuery = dest
     s.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), latitudinalMeters: 100_000, longitudinalMeters: 100_000)
-    var item: MKMapItem?, searched = false
-    MKLocalSearch(request: s).start { r, _ in item = r?.mapItems.first; searched = true }
-    guard wait(15, { searched }), let to = item else { fail("Can't find \(dest).") }
+    let found = Box<MKMapItem?>()
+    MKLocalSearch(request: s).start { r, _ in found.v = .some(r?.mapItems.first) }
+    guard wait(15, { found.v != nil }), let hit = found.v, let to = hit else { fail("Can't find \(dest).") }
     let d = MKDirections.Request()
     d.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)))
     d.destination = to
     d.transportType = .automobile
-    var secs: Double?, done = false
-    MKDirections(request: d).calculateETA { r, _ in secs = r?.expectedTravelTime; done = true }
-    guard wait(15, { done }), let t = secs else { fail("No route to \(to.name ?? dest).") }
+    let travel = Box<Double?>()
+    MKDirections(request: d).calculateETA { r, _ in travel.v = .some(r?.expectedTravelTime) }
+    guard wait(15, { travel.v != nil }), let got = travel.v, let t = got else { fail("No route to \(to.name ?? dest).") }
     json(["name": to.name ?? dest, "secs": Int(t)] as [String: Any])
 }
 
