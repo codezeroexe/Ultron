@@ -161,3 +161,57 @@ assert M.needs_ask("routine", "delete weather") and not M.needs_ask("routine", "
 if bad:
     raise SystemExit("routine phrase check failed:\n" + "\n".join(bad))
 print(f"routine phrases ok ({len(R)} phrases)")
+
+# ---- 0.18 messages ----
+MSG = {"any new messages": ("messages", "new"), "do I have any new messages": ("messages", "new"), "check my messages": ("messages", "new"),
+       "any unread texts": ("messages", "new"), "did anyone text me": ("messages", "new"), "read my messages": ("messages", "read"),
+       "read me my texts": ("messages", "read"), "messages from Sam": ("messages", "from Sam"),
+       "any messages from Sam Lee": ("messages", "from Sam Lee"), "read my messages from Mum": ("messages", "from Mum"),
+       "did Sam text me": ("messages", "from Sam"), "text Sam I'm running late": ("sendmessage", "Sam|I'm running late"),
+       "Text Sam, I'm running late.": ("sendmessage", "Sam|I'm running late"),
+       "text Sam Lee saying I'll be there at 6": ("sendmessage", "Sam Lee|I'll be there at 6"),
+       "send a message to Mum saying on my way": ("sendmessage", "Mum|on my way"),
+       "send a text to Sam see you soon": ("sendmessage", "Sam|see you soon"), "message Priya call me": ("sendmessage", "Priya|call me"),
+       "proactive help off": ("proactive", "off"), "turn off proactive help": ("proactive", "off"),
+       "proactive help on": ("proactive", "on"), "is proactive help on": ("proactive", "status")}
+for said, want in MSG.items():
+    assert M.parse_quick(said) == want, (said, M.parse_quick(said))
+for said in ["text me when it's done", "text messages are annoying", "message", "check my email", "any new mail",
+             "send an email to Sam", "what's Sam's number", "texting is hard", "I got a message"]:
+    got = M.parse_quick(said)
+    assert not got or got[0] not in ("sendmessage", "messages"), (said, got)
+assert M.parse_quick("check my email") == ("mail", "unread")  # mail still reaches mail
+assert M.needs_ask("sendmessage", "Sam|hi") and not M.needs_ask("messages", "new") and not M.needs_ask("proactive", "off")
+assert tools._remember_key("sendmessage", "Sam|hi") is None  # "Always allow" can never cover sending a text
+assert M.parse_marker("sendmessage Sam|I'm late") == ("sendmessage", "Sam|I'm late") and M.parse_marker("messages from Sam") == ("messages", "from Sam")
+assert not M.valid("sendmessage", "Sam|") and not M.valid("sendmessage", "Sam|a|b")
+# The approval shows the resolved recipient and the exact text; even an "always" answer covers this one send only.
+import asyncio
+import tempfile
+from pathlib import Path
+import gate
+import messages
+tools.ctl = lambda *a, timeout=70: (True, json.dumps([{"name": "Sam Lee", "phones": ["+91 98765 43210"], "emails": []}]))
+messages._RESOLVED.clear()
+asked_for = []
+
+
+async def _fake_ask(unit, tool, inp, can_remember):
+    asked_for.append((inp["command"], can_remember))
+    return "r1"
+
+
+async def _fake_result(rid):
+    return "always"
+
+
+_saved = gate.ask, gate.result, tools.ALLOWED
+gate.ask, gate.result, tools.ALLOWED = _fake_ask, _fake_result, Path(tempfile.mkdtemp()) / "allowed.json"
+tools.M.LOG = Path(tempfile.mkdtemp()) / "log.jsonl"  # the approval row goes to a scratch Strings log
+assert asyncio.run(tools.approve("sendmessage", "Sam|I'm running late"))
+assert asked_for == [("Send a message to Sam Lee (+91 98765 43210): “I'm running late”", False)], asked_for
+assert asyncio.run(tools.approve("sendmessage", "Sam|I'm running late")) and len(asked_for) == 2  # asked again
+assert not tools.ALLOWED.exists()
+gate.ask, gate.result, tools.ALLOWED = _saved
+print(f"messages and proactive phrases ok ({len(MSG)})")
+# ---- end 0.18 ----

@@ -5,7 +5,7 @@
 //   bluetooth on|off|status        nightshift on|off|status        keylight 0-100|status        lock
 //   events <from ISO> <to ISO>     reminders                       remind <title> [due ISO]
 //   contact <name>                 define <word>                   ocr <image path>
-//   eta <lat> <lon> <destination>
+//   eta <lat> <lon> <destination>    whois <phone or email>   (0.18: the contact a Messages handle belongs to)
 //   app list | app read <app> | app click <app> <element> | type <text> | key <combo, e.g. cmd+s>   (0.10, Accessibility)
 import AppKit
 import ApplicationServices
@@ -165,6 +165,24 @@ func contact(_ name: String) -> Never {
                                      "phones": c.phoneNumbers.map { $0.value.stringValue },
                                      "emails": c.emailAddresses.map { $0.value as String }] })
 }
+
+// ---- 0.18 messages ----
+/// Who a Messages handle (a phone number or an email address) belongs to: the same JSON as `contact`.
+func whois(_ handle: String) -> Never {
+    let cs = CNContactStore()
+    var granted: Bool?
+    cs.requestAccess(for: .contacts) { ok, _ in granted = ok }
+    guard wait(60, { granted != nil }), granted == true else { fail("No contacts access. Allow Ultron in System Settings, Privacy and Security, Contacts.") }
+    let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey, CNContactEmailAddressesKey, CNContactOrganizationNameKey] as [CNKeyDescriptor]
+    let pred = handle.contains("@") ? CNContact.predicateForContacts(matchingEmailAddress: handle)
+                                    : CNContact.predicateForContacts(matching: CNPhoneNumber(stringValue: handle))
+    let found = (try? cs.unifiedContacts(matching: pred, keysToFetch: keys)) ?? []
+    json(found.prefix(1).map { c -> [String: Any] in ["name": "\(c.givenName) \(c.familyName)".trimmingCharacters(in: .whitespaces),
+                                     "org": c.organizationName,
+                                     "phones": c.phoneNumbers.map { $0.value.stringValue },
+                                     "emails": c.emailAddresses.map { $0.value as String }] })
+}
+// ---- end 0.18 ----
 
 func define(_ word: String) -> Never {
     let w = word as CFString
@@ -332,6 +350,7 @@ case "events" where a.count == 3: events(a[1], a[2])
 case "reminders": reminders()
 case "remind" where a.count >= 2: remind(a[1], a.count > 2 ? a[2] : nil)
 case "contact" where a.count == 2: contact(a[1])
+case "whois" where a.count == 2: whois(a[1])  // 0.18
 case "define" where a.count == 2: define(a[1])
 case "ocr" where a.count == 2: ocr(a[1])
 case "app" where arg1 == "list": appList()

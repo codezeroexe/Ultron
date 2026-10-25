@@ -556,6 +556,15 @@ async def get_routines():
              "enabled": r.get("enabled", True), "last_run": r.get("last_run")} for r in routines.load()]
 # ---------- end of 0.12 ----------
 
+# ---- 0.18 proactive ----
+import proactive  # lines go out through routines.SCHED.deliver (spoken in a session, else a notification)
+
+
+@app.on_event("startup")
+async def _start_proactive():
+    proactive.HELPER.start()  # battery every 5 min, disk hourly, backup daily, leave-now only on days with a placed event
+# ---- end 0.18 ----
+
 
 @app.post("/api/say", include_in_schema=False)
 async def say(d: dict):
