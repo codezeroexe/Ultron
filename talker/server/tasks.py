@@ -17,6 +17,7 @@ from pathlib import Path
 
 from loguru import logger
 
+import memory  # 0.11: facts that touch the job go into the brief
 import place
 
 ASK = Path(__file__).resolve().parents[2] / "worker" / "ask.sh"
@@ -107,7 +108,7 @@ class TaskRunner:
         if not agents:
             env["ULTRON_NO_AGENTS"] = "1"
         proc = await asyncio.create_subprocess_exec(
-            str(ASK), brief + place.brief_note(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env)
+            str(ASK), brief + place.brief_note() + memory.brief_note(brief), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env)
         result, ok, used = "The worker stopped without a report.", False, model
         try:
             async with asyncio.timeout(limit):

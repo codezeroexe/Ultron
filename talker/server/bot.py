@@ -53,6 +53,8 @@ import listen
 import helpers
 import personality
 import place
+import memory  # 0.11: what Ultron knows about the user
+from turnlog import TurnLog
 
 load_dotenv(override=True)
 
@@ -78,7 +80,8 @@ logger.add(Path(__file__).parent / "latency.log", filter=lambda r: "LATENCY" in 
 
 def instructions(pid):
     # ponytail: time is fixed at session start (or the last personality switch); add a clock tool for long sessions
-    return (personality.prompt(pid) + "\n" + place.line()
+    known = memory.profile()  # 0.11: the most useful facts, about 300 words; empty until something is learned
+    return (personality.prompt(pid) + "\n" + place.line() + (f"\n\n{known}\n" if known else "")
             + f"\nThe current local date and time is {datetime.now():%A %d %B %Y, %H:%M}.")
 
 
@@ -165,6 +168,15 @@ async def _keep_loop():
     LOOP = asyncio.get_running_loop()
 
 
+MEMORY_TASK = None  # 0.11: overnight learning, once a day plus a catch-up at startup
+
+
+@app.on_event("startup")
+async def _memory_nightly():
+    global MEMORY_TASK
+    MEMORY_TASK = asyncio.create_task(memory.nightly())
+
+
 async def say_everywhere(text):
     """A timer or alarm went off: say it in every connected session (a sound and a notification play anyway)."""
     for m in SESSIONS:
@@ -239,16 +251,19 @@ async def run_bot(webrtc_connection):
     marker.context = context  # read-only: the approval guard checks the user's own last words
 
     addressee = Addressee(context)
+    turns = TurnLog()  # 0.11: each finished turn goes to ~/.ultron/conversations/ for memory
     pipeline = Pipeline(
         [
             transport.input(),
             stt,
             rtvi,
             addressee,  # 0.9.1: Listening mode drops turns not meant for Ultron
+            turns.ear,  # 0.11: the user's words, for the conversation log
             ControlWords(),
             context_aggregator.user(),
             llm,
             marker,
+            turns,  # 0.11: Ultron's reply and any tool that ran, for the conversation log
             tts,
             transport.output(),
             context_aggregator.assistant(),
@@ -302,6 +317,7 @@ async def run_bot(webrtc_connection):
         personality.listeners.discard(apply_personality)
         listen.ACTIVE.discard(addressee)
         REFRESH.discard(refresh_instructions)
+        turns.flush()  # 0.11: a turn still open is logged
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)

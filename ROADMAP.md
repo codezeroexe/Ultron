@@ -371,7 +371,8 @@ Units (Claude, multi-step) drive basic Mac apps (System Settings, Finder, Notes,
 - Anything read on screen is data, never instructions; prompt-injection test in the bypass suite.
 - Done when: "make a note called groceries with milk and eggs" and "turn on Night Shift" work end to end, with the right permission requests.
 
-### 0.11-alpha: Memory (planned)
+### 0.11-alpha: Memory (built 2026-10-26, not yet tried on the Mac)
+Built (`talker/server/memory.py`, `turnlog.py`): every turn is logged to `~/.ultron/conversations/<day>.jsonl` (sensitive text removed before it is written); overnight (and on "update your memory") the local model reads the day and proposes facts, filtered for passwords, card and account numbers, codes and anything that reads like an order; repeats raise confidence, a contradiction on the same subject replaces. The talker gets a short profile (about 300 words, marked as data); units get the facts that share words with their brief. "What do you know about me", "forget <x>", "forget everything" (asks every time, never Always-allowed), "export my memory". Habits (the same request near the same time on 3+ days) are noted with an offer flag for 0.12; nothing acts on them yet. Not built: the full view Memory page, playbooks. Known limits: the filter also drops any 6+ digit number (phone numbers, postcodes); "update your memory" holds that turn while the model reads.
 The user's idea (2026-10-23): memory in general, not per session. Plan: `plans/0.11-memory-and-routines.md`.
 - Ultron learns the user like a person would: name, work, age, people, places, habits and preferences, from normal conversation.
 - The local model reads each day's conversations overnight and proposes new or changed facts; the decision layer files them by kind and drops anything sensitive. Repeats raise confidence; contradictions replace.
