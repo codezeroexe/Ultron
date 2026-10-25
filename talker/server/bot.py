@@ -386,7 +386,7 @@ if __name__ == "__main__":
 
     if PARAKEET:
         import parakeet_stt
-        parakeet_stt.transcribe(STT_MODEL, np.zeros(16000, dtype=np.float32))
+        parakeet_stt.warm(STT_MODEL)
     else:
         import mlx_whisper
         mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=STT_MODEL)
