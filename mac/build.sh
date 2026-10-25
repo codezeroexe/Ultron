@@ -32,7 +32,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSCalendarsFullAccessUsageDescription</key><string>Ultron reads your calendar to answer questions like "what's my next meeting".</string>
   <key>NSRemindersFullAccessUsageDescription</key><string>Ultron reads and adds reminders when you ask.</string>
   <key>NSContactsUsageDescription</key><string>Ultron looks up a contact's number or email when you ask.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Ultron reads Mail and Notes and controls apps when you ask.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Ultron reads Mail and Notes, sends the messages you approve, and controls apps when you ask.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>Ultron turns Bluetooth on and off when you ask.</string>
   <key>UltronRepoPath</key><string>$REPO</string>
 </dict>

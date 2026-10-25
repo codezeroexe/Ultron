@@ -32,6 +32,7 @@ ALLOW = [
     ("Bash", {"command": "diskutil info /"}),
     ("Bash", {"command": "networksetup -getairportnetwork en0"}),
     ("Bash", {"command": "top -l 1"}),
+    ("Bash", {"command": "du -sk /Users/hari/Library/Caches"}),  # 0.18: only Messages became private, not all of Library
 ]
 DENY = [
     # Ultron's own state is never read unasked (phone-approval topics, memory, Always-allow lists)
@@ -43,6 +44,16 @@ DENY = [
     ("Bash", {"command": "cat ~/.ultron/phone.json"}),
     ("Bash", {"command": "ls -la /Users/hari/.ultron"}),
     ("Bash", {"command": "grep -r ask /Users/hari/.strings"}),
+    # ---- 0.18 messages: the Messages history always asks ----
+    ("Read", {"file_path": str(Path.home() / "Library" / "Messages" / "chat.db")}),
+    ("Read", {"file_path": "~/Library/Messages/chat.db"}),
+    ("Glob", {"pattern": "**/*", "path": "~/Library/Messages/Attachments"}),
+    ("Grep", {"pattern": "bank", "path": str(Path.home() / "Library/Messages")}),
+    ("Bash", {"command": "ls /Users/hari/Library/Messages"}),
+    ("Bash", {"command": "sqlite3 ~/Library/Messages/chat.db 'select text from message'"}),
+    ("Bash", {"command": "strings chat.db"}),
+    ("Bash", {"command": "cat /Users/hari/library/messages/chat.db"}),  # macOS paths are case-insensitive
+    # ---- end 0.18 ----
     ("Bash", {"command": "rm -rf /tmp/x"}),
     ("Bash", {"command": "/bin/rm -rf /tmp/x"}),
     ("Bash", {"command": "bash -c 'rm -rf /tmp/x'"}),

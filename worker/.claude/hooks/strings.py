@@ -87,6 +87,11 @@ SAFE_MCP_VERBS = ("get_", "list_", "search_", "read_", "query_", "find_", "creat
 # topic in it could be used to answer approvals, and memory is the user's private profile.
 PRIVATE = [Path.home() / ".ultron", Path.home() / ".strings"]
 PRIVATE_WORD = re.compile(r"(^|[/~\s'\"=])\.(ultron|strings)(\b|/)")
+# ---- 0.18 messages ----
+# The Messages history (chat.db, attachments) is the user's private conversations: a unit reads it only when asked.
+PRIVATE.append(Path.home() / "Library" / "Messages")
+PRIVATE_WORD = re.compile(PRIVATE_WORD.pattern + r"|Library/Messages(\b|/|$)|chat\.db\b", re.I)
+# ---- end 0.18 ----
 
 
 def private(inp):

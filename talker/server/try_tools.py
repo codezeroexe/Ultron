@@ -13,7 +13,8 @@ CHECKS = [("wifi", "status"), ("bluetooth", "status"), ("nightshift", "status"),
           ("battery", "check"), ("calendar", "today"), ("calendar", "next"), ("calendar", "free"), ("reminders", ""),
           ("mail", "unread"), ("files", "recent week pdf"), ("weather", "now"), ("weather", "today"), ("weather", "tomorrow"),
           ("weather", "week"), ("news", ""), ("news", "technology"), ("calc", "15 percent of 80"), ("convert", "5 miles to km"),
-          ("define", "serendipity"), ("clipboard", ""), ("timer", "status")]
+          ("define", "serendipity"), ("clipboard", ""), ("timer", "status"),
+          ("messages", "new"), ("proactive", "status")]  # 0.18: messages needs Full Disk Access for Ultron
 only = sys.argv[1] if len(sys.argv) > 1 else ""
 fails = 0
 for action, value in CHECKS:
