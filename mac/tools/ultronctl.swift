@@ -7,6 +7,7 @@
 //   contact <name>                 define <word>                   ocr <image path>
 //   eta <lat> <lon> <destination>
 //   app list | app read <app> | app click <app> <element> | type <text> | key <combo, e.g. cmd+s>   (0.10, Accessibility)
+//   fm status | fm ask | fm pick | fm serve   (0.19, Apple's on-device model; JSON in and out, see the fm block)
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -16,6 +17,11 @@ import EventKit
 import Foundation
 import MapKit
 import Vision
+// ---- 0.19 fm import ----
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+// ---- end 0.19 fm import ----
 
 func out(_ s: String) -> Never { print(s); exit(0) }
 func fail(_ s: String) -> Never { print(s); exit(1) }
@@ -324,6 +330,145 @@ func key(_ combo: String) -> Never {
     out("Pressed \(combo).")
 }
 
+// ---- 0.19 fm: Apple's on-device model (Foundation Models framework) ----
+// Untested until 0.19 runs on the Mac (written with no Swift compiler at hand).
+//   fm status  -> {"available": true} or {"available": false, "reason": "..."}; exit 1 when unavailable
+//   fm ask     stdin {"instructions", "prompt", "max_tokens"?}             -> {"text": "...", "ms": 123}
+//   fm pick    stdin {"question", "options": [...], "instructions"?}       -> {"letter", "index", "option", "text", "ms"}
+//   fm serve   one status line, then one JSON request per stdin line ({"op": "ask"|"pick"|"status", "id", ...});
+//              one JSON reply per stdout line, with the same id. The process stays up, so the model stays loaded.
+// Each request gets a fresh session: decisions are independent, and one long session would fill the model's small
+// context and let earlier questions sway later ones. The process staying up plus prewarm() is what keeps it quick.
+// The framework gives no token probabilities, so pick has no confidence; router.py decides what an answer is worth.
+func fmObject(_ d: Data) -> [String: Any]? { (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] }
+
+func fmLine(_ v: [String: Any]) {
+    if let d = try? JSONSerialization.data(withJSONObject: v), let s = String(data: d, encoding: .utf8) { print(s) }
+    else { print("{\"error\": \"bad reply\"}") }
+    fflush(stdout)  // stdout is a pipe, so it is block-buffered: without this the backend waits forever
+}
+
+/// Where the background task leaves its answer; the main thread spins the run loop (wait) until it arrives.
+final class FMBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: [String: Any]?
+    func set(_ v: [String: Any]) { lock.lock(); value = v; lock.unlock() }
+    func get() -> [String: Any]? { lock.lock(); defer { lock.unlock() }; return value }
+}
+
+let fmLetters: [Character] = Array("ABCDEFGH")
+
+func fmCommand(_ a: [String]) -> Never {
+#if canImport(FoundationModels)
+    if #available(macOS 26.0, *) { fmMain(a) }
+#endif
+    fmLine(["available": false, "reason": "This needs macOS 26 with Apple Intelligence."])
+    exit(1)
+}
+
+#if canImport(FoundationModels)
+@available(macOS 26.0, *)
+func fmStatus() -> [String: Any] {
+    switch SystemLanguageModel.default.availability {
+    case .available: return ["available": true]
+    case .unavailable(let why): return ["available": false, "reason": String(describing: why)]
+    @unknown default: return ["available": false, "reason": "unknown"]
+    }
+}
+
+@available(macOS 26.0, *)
+func fmRun(_ instructions: String, _ prompt: String, _ maxTokens: Int?, _ secs: Double) -> [String: Any] {
+    let box = FMBox()
+    let t0 = Date()
+    Task.detached {
+        do {
+            let session = instructions.isEmpty ? LanguageModelSession() : LanguageModelSession(instructions: instructions)
+            let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: maxTokens)
+            let r = try await session.respond(to: prompt, options: options)
+            box.set(["text": r.content])
+        } catch {
+            box.set(["error": String(describing: error)])
+        }
+    }
+    guard wait(secs, { box.get() != nil }), var d = box.get() else { return ["error": "timed out"] }
+    d["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
+    return d
+}
+
+@available(macOS 26.0, *)
+func fmPick(_ req: [String: Any], _ secs: Double) -> [String: Any] {
+    let q = req["question"] as? String ?? ""
+    let opts = req["options"] as? [String] ?? []
+    guard opts.count >= 2, opts.count <= fmLetters.count else { return ["error": "pick needs 2 to 8 options"] }
+    var list: [String] = []
+    for (i, o) in opts.enumerated() { list.append("\(fmLetters[i])) \(o)") }
+    let prompt = "\(q)\n\n\(list.joined(separator: "\n"))\n\nAnswer with the letter only."
+    var r = fmRun(req["instructions"] as? String ?? "", prompt, 4, secs)
+    guard let text = r["text"] as? String else { return r }
+    let first = text.trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n()*.:")).uppercased().first
+    if let c = first, let i = fmLetters.firstIndex(of: c), i < opts.count {
+        r["letter"] = String(c)
+        r["index"] = i
+        r["option"] = opts[i]
+    } else {
+        r["error"] = "no letter in the reply"
+    }
+    return r
+}
+
+@available(macOS 26.0, *)
+func fmHandle(_ req: [String: Any]) -> [String: Any] {
+    let op = req["op"] as? String ?? "ask"
+    let status = fmStatus()
+    if op == "status" || (status["available"] as? Bool) != true { return status }
+    let secs = (req["timeout"] as? Double) ?? 30
+    switch op {
+    case "ask": return fmRun(req["instructions"] as? String ?? "", req["prompt"] as? String ?? "", req["max_tokens"] as? Int, secs)
+    case "pick": return fmPick(req, secs)
+    default: return ["error": "unknown op \(op)"]
+    }
+}
+
+@available(macOS 26.0, *)
+func fmServe() -> Never {
+    let status = fmStatus()
+    fmLine(status)
+    var warm: LanguageModelSession?
+    if (status["available"] as? Bool) == true {
+        warm = LanguageModelSession()
+        warm?.prewarm()  // loads the model now, so the first real question doesn't pay for it
+    }
+    while let line = readLine() {
+        if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+        guard let req = fmObject(Data(line.utf8)) else { fmLine(["error": "bad json"]); continue }
+        var r = fmHandle(req)
+        if let id = req["id"] { r["id"] = id }
+        fmLine(r)
+    }
+    _ = warm
+    exit(0)
+}
+
+@available(macOS 26.0, *)
+func fmMain(_ a: [String]) -> Never {
+    let mode = a.count > 1 ? a[1] : "status"
+    if mode == "serve" { fmServe() }
+    if mode == "status" {
+        let s = fmStatus()
+        fmLine(s)
+        exit((s["available"] as? Bool) == true ? 0 : 1)
+    }
+    guard mode == "ask" || mode == "pick", var req = fmObject(FileHandle.standardInput.readDataToEndOfFile()) else {
+        fail("usage: ultronctl fm status | fm serve | fm ask (JSON on stdin) | fm pick (JSON on stdin)")
+    }
+    req["op"] = mode
+    let r = fmHandle(req)
+    fmLine(r)
+    exit(r["text"] != nil && r["error"] == nil ? 0 : 1)
+}
+#endif
+// ---- end 0.19 fm ----
+
 // MARK: main
 let a = Array(CommandLine.arguments.dropFirst())
 let arg1 = a.count > 1 ? a[1] : ""
@@ -343,6 +488,7 @@ case "app" where arg1 == "read" && a.count == 3: appRead(a[2])
 case "app" where arg1 == "click" && a.count == 4: appClick(a[2], a[3])
 case "type" where a.count == 2: typeText(a[1])
 case "key" where a.count == 2: key(a[1])
+case "fm": fmCommand(a)  // 0.19
 case "eta" where a.count == 4: if let la = Double(a[1]), let lo = Double(a[2]) { eta(la, lo, a[3]) } else { fail("Bad coordinates.") }
-default: fail("usage: ultronctl bluetooth|nightshift on|off|status, keylight N|status, lock, events FROM TO, reminders, remind TITLE [DUE], contact NAME, define WORD, ocr PATH, eta LAT LON PLACE")
+default: fail("usage: ultronctl bluetooth|nightshift on|off|status, keylight N|status, lock, events FROM TO, reminders, remind TITLE [DUE], contact NAME, define WORD, ocr PATH, eta LAT LON PLACE, fm status|ask|pick|serve")
 }

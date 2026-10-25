@@ -16,7 +16,33 @@ LLM_URL = os.getenv("ULTRON_LLM_URL", "http://127.0.0.1:8080/v1")
 LETTERS = "ABCDEFGH"
 
 
+# ---- 0.19 router backend ----
+# ULTRON_ROUTER=fm asks Apple's on-device model (fm.py) instead. It gives no probabilities, so its letter is worth
+# FM_P (default 0.9: enough to drop a confident "not for me" and to count a heavy job). That is only fair if FM is
+# at least as accurate as llama on router_bench.py --compare; until then the default stays llama.
+BACKEND = os.getenv("ULTRON_ROUTER", "llama")
+FM_P = float(os.getenv("ULTRON_FM_P", "0.9"))
+
+
 def _ask(prompt, n, timeout=2.0):
+    """{letter: probability} from the chosen backend."""
+    if BACKEND == "fm":
+        return _ask_fm(prompt, n, timeout)
+    return _ask_llama(prompt, n, timeout)
+
+
+def _ask_fm(prompt, n, timeout=2.0):
+    import fm
+    text, _ = fm.ask(prompt, max_tokens=4, timeout=max(timeout, 3.0))
+    L = text.strip().strip("()*.:").upper()[:1]
+    if L not in LETTERS[:n]:
+        raise ValueError(f"fm answered {text[:20]!r}")  # pick() then gives the careful default
+    rest = (1 - FM_P) / (n - 1)
+    return {k: (FM_P if k == L else rest) for k in LETTERS[:n]}
+# ---- end 0.19 router backend ----
+
+
+def _ask_llama(prompt, n, timeout=2.0):
     """{letter: probability} for the first token of the reply, over the first n letters."""
     body = json.dumps({"model": "ultron", "messages": [{"role": "user", "content": prompt}], "max_tokens": 1,
                        "temperature": 0, "logprobs": True, "top_logprobs": 10}).encode()
@@ -104,4 +130,17 @@ if __name__ == "__main__":  # self-check with a fake model
     def boom(*a, **k): raise OSError("down")
     R._ask = boom
     assert R.addressed("anything") == (True, 0.0) and R.tier("x") == ("unit", 0.0)  # model down: careful defaults
+    # ---- 0.19 fm backend, against a fake `ultronctl fm serve` ----
+    import importlib
+    import fm
+    R = importlib.reload(R)  # the real _ask again
+    fm._server = fm.Server(fm.fake_command())
+    R.BACKEND = "fm"
+    assert R.addressed("what's the weather") == (True, 0.9)
+    assert R.addressed("I watched it on the telly") == (False, 0.9)  # FM_P counts as a confident no
+    assert R.tier("find a file") == ("unit", 0.9)
+    fm._server.stop()
+    fm._server = fm.Server(fm.fake_command("unavailable"))
+    assert R.addressed("anything") == (True, 0.0)  # model unavailable: careful default
+    fm._server.stop()
     print("check ok")
