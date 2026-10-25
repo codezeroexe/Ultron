@@ -164,7 +164,7 @@ class ControlWords(FrameProcessor):
             logger.info(f"Approval by voice ({frame.text.strip()!r}): {answer}")
             await self.push_frame(TTSSpeakFrame(SAID[answer]))
             return
-        # "Switch to JARVIS": every session changes voice and manner; the new one says its intro line.
+        # "Switch to JARVIS": every session changes voice and manner, silently (the orb plays the entrance).
         pid = personality.parse_switch(frame.text) if isinstance(frame, TranscriptionFrame) else None
         if pid:
             logger.info(f"Personality switch heard ({frame.text.strip()!r}): {pid}")
@@ -203,6 +203,7 @@ class TaskMarker(FrameProcessor):
         self.parked = {}  # task id -> (needs event, time parked): waiting for the user's yes
         self.reply, self.tasked = "", False  # this reply's spoken text, and whether it started a task
         self.mac_ran = False  # this reply ran a [mac: ...] marker
+        self.hush = False  # this reply switched personality: say none of it
         self.mine = set()  # ids of tasks this session started; the server routes their events back here
         self.queue = None  # PipelineTask.queue_frames, set by bot.py
         self.bot_speaking = self.user_speaking = False
@@ -214,17 +215,17 @@ class TaskMarker(FrameProcessor):
             text, found = self.filter.feed(frame.text)
             self.reply += text
             await self._handle(found)
-            if text:
+            if text and not self.hush:
                 await self.push_frame(LLMTextFrame(text), direction)
             return
         if isinstance(frame, LLMFullResponseEndFrame):
             text, found = self.filter.end()
             await self._handle(found)
-            if text:
+            if text and not self.hush:
                 await self.push_frame(LLMTextFrame(text), direction)
             await self._mac_guard(self.reply + text)
             await self._claim_guard(self.reply + text)
-            self.reply, self.tasked, self.mac_ran = "", False, False
+            self.reply, self.tasked, self.mac_ran, self.hush = "", False, False, False
         elif isinstance(frame, BotStartedSpeakingFrame):
             self.bot_speaking = True
             self.spoke.set()
@@ -246,6 +247,7 @@ class TaskMarker(FrameProcessor):
                 await self._approve(value)
             elif kind == "switch":  # the talker understood a personality switch the phrase list missed
                 self.tasked = True  # not a claimed delegation: the claim guard leaves this reply alone
+                self.hush = True  # the switch is silent: the rest of this reply is dropped
                 pid = re.sub(r"\W", "", value).lower()
                 logger.info(f"[switch: {value}] from the talker")
                 if not await personality.switch(pid):
@@ -617,10 +619,13 @@ if __name__ == "__main__":  # self-check for the marker filter
         cw.push_frame = cpush
         for t in ["Switch to JARVIS.", "Friday mode", "what day is friday"]:
             await cw.process_frame(TranscriptionFrame(t, "u", "now"), FrameDirection.DOWNSTREAM)
-        tm2 = TaskMarker()
-        async def tpush(frame, direction=None): pass
+        tm2, said2 = TaskMarker(), []
+        async def tpush(frame, direction=None): said2.append(getattr(frame, "text", ""))
         tm2.push_frame = tpush
-        await tm2.process_frame(LLMTextFrame("[quick] Sure. [switch: F.R.I.D.A.Y.]"), FrameDirection.DOWNSTREAM)
+        for t in ["[switch: F.R.I.D.A.Y.]", " Switching to FRIDAY."]:
+            await tm2.process_frame(LLMTextFrame(t), FrameDirection.DOWNSTREAM)
+        await tm2.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+        assert not any("FRIDAY" in t for t in said2), said2  # the words after the marker are dropped
         personality.switch = real
         assert switched == ["jarvis", "friday", "friday"], switched
         assert len(out) == 1 and out[0].text == "what day is friday", out  # only the question goes on

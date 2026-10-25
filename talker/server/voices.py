@@ -34,7 +34,7 @@ def main(pid, only=None):
     if not r.get("success"):
         sys.exit(f"Kokoro failed to load: {r.get('error')}")
     OUT.mkdir(parents=True, exist_ok=True)
-    text = LINES.get(pid, p["intro"])
+    text = LINES.get(pid, "[calm] Of course. I sent a unit to check your Downloads.")
     for i, v in enumerate(voices, 1):
         w.set_voice(v, p["depth"])
         r = w.generate(text)

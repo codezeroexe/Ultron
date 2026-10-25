@@ -1,7 +1,6 @@
 ---
 name: J.A.R.V.I.S.
 voice: bm_george
-intro: [calm] At your service.
 pal: #3FA9F5 #9AD6FF #1C5E9A #E6F5FF
 amb: #E8A93A #F5C451 #FFF1D2
 accent: #8CCBFF

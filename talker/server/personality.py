@@ -1,5 +1,5 @@
-"""Personalities (0.7.4): who is talking. Each talker/personalities/<id>.md is a small header (name, voice, intro
-line, colours) and the character text; talker/rules.md is what every personality shares (units, Mac controls,
+"""Personalities (0.7.4): who is talking. Each talker/personalities/<id>.md is a small header (name, voice, pitch,
+colours) and the character text; talker/rules.md is what every personality shares (units, Mac controls,
 reports, safety), so a manner never changes how approvals are handled. A switch swaps the character text in the
 talker's context and the voice; the conversation stays. Adding a personality is a new file."""
 import os
@@ -81,7 +81,7 @@ def parse_switch(text):
 if __name__ == "__main__":  # self-check
     assert set(ALL) >= {"ultron", "jarvis", "friday"}, ALL.keys()
     for pid, p in ALL.items():
-        assert p["voice"] and p["intro"].startswith("[") and len(p["pal"]) == 4 and len(p["amb"]) == 3, pid
+        assert p["voice"] and len(p["pal"]) == 4 and len(p["amb"]) == 3, pid
         assert "[task:" in prompt(pid) and "[mac:" in prompt(pid) and "# " not in prompt(pid)[:2], pid
     for said, want in [("switch to JARVIS", "jarvis"), ("Switch to J.A.R.V.I.S.", "jarvis"), ("Friday mode.", "friday"),
                        ("bring back Ultron", "ultron"), ("let me talk to Friday please", "friday"), ("ok switch to friday", "friday"),

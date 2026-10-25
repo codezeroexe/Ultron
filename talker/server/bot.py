@@ -21,7 +21,7 @@ import time
 from pipecat_ai_small_webrtc_prebuilt.frontend import SmallWebRTCPrebuiltUI
 from pipecat.observers.loggers.user_bot_latency_log_observer import UserBotLatencyLogObserver
 from pipecat.observers.base_observer import BaseObserver
-from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame, TTSSpeakFrame,
+from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame,
                                    UserStartedSpeakingFrame, UserStoppedSpeakingFrame, VADUserStoppedSpeakingFrame)
 from loguru import logger
 
@@ -247,8 +247,8 @@ async def run_bot(webrtc_connection):
         msgs[0] = {**msgs[0], "content": instructions(pid)}
         context.set_messages(msgs)
         tts.set_voice(personality.ALL[pid]["voice"], personality.ALL[pid]["depth"])
-        await task.queue_frames([RTVIServerMessageFrame(data={"type": "personality", **personality.public(pid)}),
-                                 TTSSpeakFrame(personality.ALL[pid]["intro"])])
+        # No spoken line: the entrance, the chirp and the new voice on the next reply say it (user, 2026-10-25).
+        await task.queue_frames([RTVIServerMessageFrame(data={"type": "personality", **personality.public(pid)})])
 
     personality.listeners.add(apply_personality)
 

@@ -4,7 +4,7 @@ Task: a fake client speaks a recorded request, then waits for the task to start,
 Speed: speaks five questions (macOS `say`), cutting in on one reply, then checks latency.log:
 median reply under LIMIT s, and Ultron's audio stops within 0.3 s when talked over.
     uv run python test_e2e.py --speed [limit]
-Personality: says "Switch to JARVIS." and a question; checks the switch, JARVIS's intro line and a reply, then
+Personality: says "Switch to JARVIS." and a question; checks the switch, that nothing is said for it, and a reply, then
 switches back to the personality that was on.
     uv run python test_e2e.py --personality"""
 import asyncio
@@ -122,10 +122,10 @@ async def personality_check():
     switches = [d for k, d in seen if k == "server-message" and d.get("type") == "personality"]
     spoken = [d["text"] for k, d in seen if k == "bot-tts-text"]
     assert switches and switches[0]["id"] == "jarvis", f"no switch message: {switches}"
-    assert any("service" in t for t in spoken), f"JARVIS's intro was not spoken: {spoken}"
+    assert not any("switch" in t.lower() or "jarvis" in t.lower() for t in spoken), f"the switch was announced: {spoken}"
     heard = [d["text"] for k, d in seen if k == "user-transcription"]
     assert any("how are you" in t.lower() for t in heard), f"the question was not heard: {heard}"
-    assert len(spoken) >= 2, f"no reply after the switch: {spoken}"
+    assert spoken, "no reply after the switch"
     print(f"check ok (switched back to {was})")
 
 

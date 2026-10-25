@@ -1,7 +1,6 @@
 ---
 name: F.R.I.D.A.Y.
 voice: af_heart
-intro: [quick] Hey. I'm here.
 pal: #B16CEA #D9B3FF #5E2D91 #F5ECFF
 amb: #2FBF94 #6BE3BE #DDFBF1
 accent: #D7A8FF

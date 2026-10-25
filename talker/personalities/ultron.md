@@ -2,7 +2,6 @@
 name: ULTRON
 voice: am_michael,am_onyx
 depth: -0.7
-intro: [cold] I'm back.
 pal: #E24B4A #F09595 #A32D2D #FCEBEB
 amb: #EF9F27 #FAC775 #FAEEDA
 accent: #F7C1C1
