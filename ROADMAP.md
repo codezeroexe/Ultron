@@ -238,14 +238,14 @@ Done when: a live session with two parallel tasks looks and sounds like dispatch
 - Unit voice: a different speaker (af_nova) through a radio filter, levelled up, with a 0.5 s pause before Ultron replies.
 - Mocks: `ui/mock-presence.html` (reworked full view), `ui/mock-bubble.html` (captions and permission requests beside the mini orb, answerable by voice). Not built yet.
 
-### 0.7.2-alpha: The orb bubble (built, three checks left)
+### 0.7.2-alpha: The orb bubble (built, two checks left)
 Plan: `plans/0.7.2-bubble.md`.
 - [x] Captions beside the mini orb, with a menu switch "Show captions". The box fits the text (clipping fixed, user confirmed).
 - [x] Permission requests in the same bubble instead of the macOS dialog: Deny / Allow once / Always allow. Only the page holds each request's secret, so a unit can't approve itself; macOS dialog when the app isn't reachable. Clicks checked live.
 - [ ] Answer a request by voice ("yes", "always", "no"): whole sentence only, only while a request is up, ignored while Ultron speaks. Self-tests pass; not yet tried live.
 - [ ] The reworked full view from the presence mock (⌥⇧Space): built, the user hasn't looked at it yet.
 - [x] No spoken greeting at start: the summon animation and chirp are enough (user request).
-- [ ] Mic control in the full view (user request, 2026-10-23): in the full view ⌥ Space mutes and unmutes and keeps it open (held: push-to-talk), and the mic pill in the status bar is a button that does the same; Esc goes back to the orb, Esc again within 4 s hides Ultron with the mic off. The orb view keeps ⌥ Space as on and off. Plan: `plans/0.9.1-listening.md` (Full view keys). Code written 2026-10-25; not yet compiled or tried on the Mac.
+- [x] Mic control in the full view (user request, 2026-10-23): in the full view ⌥ Space mutes and unmutes and keeps it open (held: push-to-talk), and the mic pill in the status bar is a button that does the same; Esc goes back to the orb, Esc again within 4 s hides Ultron with the mic off. The orb view keeps ⌥ Space as on and off. Plan: `plans/0.9.1-listening.md` (Full view keys). Built 2026-10-25; the user confirmed it works on the Mac.
 
 Next session: the open items above, then 0.7.3.
 
