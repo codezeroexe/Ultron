@@ -68,7 +68,7 @@ if bad:
 # What the data tools say, on canned replies from ultronctl and osascript (no Mac needed).
 import json
 from datetime import datetime, timedelta
-now = datetime.now().replace(second=0, microsecond=0)
+now = datetime.now().replace(microsecond=0)  # not rounded to the minute: the tool measures from the real now
 local = lambda d: d.astimezone().isoformat()
 evs = [{"title": "Standup", "start": local(now + timedelta(minutes=30)), "end": local(now + timedelta(minutes=45)), "allDay": False, "location": "", "calendar": "Work"},
        {"title": "Lunch with Sam", "start": local(now + timedelta(hours=3)), "end": local(now + timedelta(hours=4)), "allDay": False, "location": "Cafe", "calendar": "Home"}]
@@ -91,3 +91,16 @@ assert tools.mail("unread") == "2 unread. Your order shipped from Amazon; Dinner
 tools.osa = lambda script, timeout=15: (True, "3\nDinner? | false\nPhotos | true\nHello | true")
 assert tools.mail("from Sam") == "3 from Sam, 1 unread. The latest: Dinner?.", tools.mail("from Sam")
 print(f"check ok ({len(YES)} phrases, {len(NO)} non-commands, {len(MARKERS)} markers)")
+
+# 0.10 app control: what is blocked, what asks, what "Always allow" covers
+v = M.valid
+assert v("app", "list") and v("app", "read Notes") and v("app", "click Notes|New Note") and v("app", "type Notes|milk and eggs")
+assert not v("app", "click Keychain Access|Unlock") and not v("app", "click System Settings|Privacy & Security")
+assert not v("app", "type Terminal|rm -rf ~") and not v("app", "click Notes|")
+assert not M.needs_ask("app", "read Notes") and M.needs_ask("app", "click Notes|New Note") and M.needs_ask("app", "key Notes|cmd+n")
+assert tools._remember_key("app", "click Notes|New Note") == "app click Notes"  # Always allow: per app
+assert tools._remember_key("app", "click Mail|Send") is None and tools._remember_key("sendmail", "me|x|y") is None  # always ask
+assert tools._remember_key("quit", "Safari") == "quit Safari"
+assert M.parse_marker("app click Notes|New Note") == ("app", "click Notes|New Note")
+assert M.parse_marker("sendmail me|Hi|Here it is|last") == ("sendmail", "me|Hi|Here it is|last") and M.needs_ask("sendmail", "me|Hi|x")
+print("app control and mail rules ok")

@@ -6,7 +6,10 @@
 //   events <from ISO> <to ISO>     reminders                       remind <title> [due ISO]
 //   contact <name>                 define <word>                   ocr <image path>
 //   eta <lat> <lon> <destination>
+//   app list | app read <app> | app click <app> <element> | type <text> | key <combo, e.g. cmd+s>   (0.10, Accessibility)
 import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
 import Contacts
 import CoreServices
 import EventKit
@@ -194,6 +197,129 @@ func eta(_ lat: Double, _ lon: Double, _ dest: String) -> Never {
     json(["name": to.name ?? dest, "secs": Int(t)] as [String: Any])
 }
 
+// MARK: apps, through Accessibility (0.10). Ultron needs Accessibility in System Settings, Privacy and Security.
+func trusted() -> Bool {
+    AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+}
+func needAX() { if !trusted() { fail("Allow Ultron in System Settings, Privacy and Security, Accessibility, then try again.") } }
+
+func attr(_ e: AXUIElement, _ a: String) -> AnyObject? {
+    var v: AnyObject?
+    return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil
+}
+func name(_ e: AXUIElement) -> String {
+    for a in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute] {
+        if let s = attr(e, a) as? String, !s.isEmpty { return s }
+    }
+    if let s = attr(e, kAXValueAttribute) as? String, (attr(e, kAXRoleAttribute) as? String) == kAXStaticTextRole { return s }
+    return ""
+}
+func app(_ n: String) -> NSRunningApplication? {
+    NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "").lowercased() == n.lowercased() && $0.activationPolicy == .regular }
+}
+/// The elements a person could act on in the app's front window, plus its menu bar's top items.
+func elements(_ a: NSRunningApplication) -> [AXUIElement] {
+    let root = AXUIElementCreateApplication(a.processIdentifier)
+    var out: [AXUIElement] = []
+    func walk(_ e: AXUIElement, _ depth: Int) {
+        guard depth < 12, out.count < 400 else { return }
+        let role = attr(e, kAXRoleAttribute) as? String ?? ""
+        if [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXTextFieldRole, kAXTextAreaRole, kAXPopUpButtonRole,
+            kAXMenuButtonRole, kAXStaticTextRole, "AXLink", "AXSecureTextField", kAXMenuBarItemRole, "AXTab"].contains(role) {
+            out.append(e)
+        }
+        for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(c, depth + 1) }
+    }
+    if let w = attr(root, kAXFocusedWindowAttribute) { walk(w as! AXUIElement, 0) }
+    else if let ws = attr(root, kAXWindowsAttribute) as? [AXUIElement], let w = ws.first { walk(w, 0) }
+    if let bar = attr(root, kAXMenuBarAttribute) { walk(bar as! AXUIElement, 10) }  // only the top level of the menu bar
+    return out
+}
+
+func appList() -> Never {
+    json(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { $0.localizedName })
+}
+
+func appRead(_ n: String) -> Never {
+    needAX()
+    guard let a = app(n) else { fail("\(n) isn't running.") }
+    json(elements(a).compactMap { e -> [String: Any]? in
+        let role = (attr(e, kAXRoleAttribute) as? String ?? "").replacingOccurrences(of: "AX", with: "").lowercased()
+        let n = name(e)
+        guard !n.isEmpty || role == "textfield" || role == "securetextfield" else { return nil }
+        var d: [String: Any] = ["role": role, "name": String(n.prefix(120))]
+        if role != "securetextfield", let v = attr(e, kAXValueAttribute) as? String, !v.isEmpty, v != n { d["value"] = String(v.prefix(120)) }
+        return d
+    })
+}
+
+func appClick(_ n: String, _ target: String) -> Never {
+    needAX()
+    guard let a = app(n) else { fail("\(n) isn't running.") }
+    a.activate()
+    let all = elements(a), t = target.lowercased()
+    guard let e = all.first(where: { name($0).lowercased() == t }) ?? all.first(where: { name($0).lowercased().contains(t) }) else {
+        fail("I can't find \(target) in \(n).")
+    }
+    if (attr(e, kAXRoleAttribute) as? String) == "AXSecureTextField" { fail("That's a password field; I don't touch those.") }
+    let r = AXUIElementPerformAction(e, kAXPressAction as CFString)
+    if r != .success { AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+    out(r == .success ? "Clicked \(name(e))." : "Selected \(name(e)).")
+}
+
+func focusedIsSecure() -> Bool {
+    let sys = AXUIElementCreateSystemWide()
+    guard let f = attr(sys, kAXFocusedUIElementAttribute) else { return false }
+    return (attr(f as! AXUIElement, kAXRoleAttribute) as? String) == "AXSecureTextField"
+}
+
+func typeText(_ text: String) -> Never {
+    needAX()
+    if focusedIsSecure() { fail("The cursor is in a password field; I don't type there.") }
+    let src = CGEventSource(stateID: .hidSystemState)
+    for chunk in stride(from: 0, to: text.utf16.count, by: 16).map({ i -> [UniChar] in Array(Array(text.utf16)[i..<min(i + 16, text.utf16.count)]) }) {
+        for down in [true, false] {
+            let ev = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
+            ev?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+            ev?.post(tap: .cghidEventTap)
+        }
+        usleep(8000)
+    }
+    out("Typed.")
+}
+
+let KEYS: [String: Int] = ["a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F,
+    "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "l": kVK_ANSI_L, "m": kVK_ANSI_M,
+    "n": kVK_ANSI_N, "o": kVK_ANSI_O, "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R, "s": kVK_ANSI_S, "t": kVK_ANSI_T,
+    "u": kVK_ANSI_U, "v": kVK_ANSI_V, "w": kVK_ANSI_W, "x": kVK_ANSI_X, "y": kVK_ANSI_Y, "z": kVK_ANSI_Z, "0": kVK_ANSI_0,
+    "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4, "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7,
+    "8": kVK_ANSI_8, "9": kVK_ANSI_9, "return": kVK_Return, "enter": kVK_Return, "tab": kVK_Tab, "space": kVK_Space,
+    "escape": kVK_Escape, "esc": kVK_Escape, "delete": kVK_Delete, "left": kVK_LeftArrow, "right": kVK_RightArrow,
+    "up": kVK_UpArrow, "down": kVK_DownArrow, ",": kVK_ANSI_Comma, ".": kVK_ANSI_Period, "/": kVK_ANSI_Slash]
+
+func key(_ combo: String) -> Never {
+    needAX()
+    var flags: CGEventFlags = []
+    var code: Int?
+    for p in combo.lowercased().split(separator: "+").map({ String($0).trimmingCharacters(in: .whitespaces) }) {
+        switch p {
+        case "cmd", "command": flags.insert(.maskCommand)
+        case "shift": flags.insert(.maskShift)
+        case "opt", "option", "alt": flags.insert(.maskAlternate)
+        case "ctrl", "control": flags.insert(.maskControl)
+        default: code = KEYS[p]
+        }
+    }
+    guard let k = code else { fail("I don't know the key in \(combo).") }
+    let src = CGEventSource(stateID: .hidSystemState)
+    for down in [true, false] {
+        let ev = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(k), keyDown: down)
+        ev?.flags = flags
+        ev?.post(tap: .cghidEventTap)
+    }
+    out("Pressed \(combo).")
+}
+
 // MARK: main
 let a = Array(CommandLine.arguments.dropFirst())
 let arg1 = a.count > 1 ? a[1] : ""
@@ -208,6 +334,11 @@ case "remind" where a.count >= 2: remind(a[1], a.count > 2 ? a[2] : nil)
 case "contact" where a.count == 2: contact(a[1])
 case "define" where a.count == 2: define(a[1])
 case "ocr" where a.count == 2: ocr(a[1])
+case "app" where arg1 == "list": appList()
+case "app" where arg1 == "read" && a.count == 3: appRead(a[2])
+case "app" where arg1 == "click" && a.count == 4: appClick(a[2], a[3])
+case "type" where a.count == 2: typeText(a[1])
+case "key" where a.count == 2: key(a[1])
 case "eta" where a.count == 4: if let la = Double(a[1]), let lo = Double(a[2]) { eta(la, lo, a[3]) } else { fail("Bad coordinates.") }
 default: fail("usage: ultronctl bluetooth|nightshift on|off|status, keylight N|status, lock, events FROM TO, reminders, remind TITLE [DUE], contact NAME, define WORD, ocr PATH, eta LAT LON PLACE")
 }

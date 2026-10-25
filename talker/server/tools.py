@@ -325,6 +325,8 @@ def files(v):
         return f"I can't find {arg}." if kind != "recent" else "Nothing like that."
     paths.sort(key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, reverse=True)
     top = paths[0]
+    global LAST_FILE
+    LAST_FILE = top  # "attach last" in sendmail means this file
     name = os.path.basename(top)
     if kind == "open":
         ok, _ = sh("open", top)
@@ -335,6 +337,82 @@ def files(v):
     age = when.say(datetime.fromtimestamp(os.path.getmtime(top))) if os.path.exists(top) else ""
     more = f" {len(paths) - 1} more match." if len(paths) > 1 else ""
     return f"{name}, {_where_file(top)}, changed {age}.{more}"
+
+
+LAST_FILE = None  # the file the last files search found
+
+
+def _email_for(who):
+    """An address for 'me', a contact's name, or the address itself."""
+    if "@" in who:
+        return who
+    if who.lower() in ("me", "myself", "my email", "me myself"):
+        ok, out = osa('tell application "Mail" to get item 1 of (email addresses of first account)')
+        return out if ok and "@" in out else None
+    ok, out = ctl("contact", who)
+    found = json.loads(out) if ok else []
+    return found[0]["emails"][0] if found and found[0]["emails"] else None
+
+
+def sendmail(v):
+    """'to|subject|body', optionally '|last' to attach the file just found. Always asks first (never remembered)."""
+    to, subject, body, *rest = (v.split("|") + ["", "", ""])[:4]
+    addr = _email_for(to.strip())
+    if not addr:
+        return f"I don't have an email address for {to}."
+    attach = LAST_FILE if rest and rest[0].strip() == "last" and LAST_FILE else None
+    script = ('tell application "Mail"\n'
+              f'set m to make new outgoing message with properties {{subject:{q(subject)}, content:{q(body)} & return, visible:false}}\n'
+              f'tell m to make new to recipient at end of to recipients with properties {{address:{q(addr)}}}\n'
+              + (f'tell content of m to make new attachment with properties {{file name:(POSIX file {q(attach)})}} at after last paragraph\n'
+                 'delay 1\n' if attach else "")
+              + 'send m\nend tell')
+    ok, out = osa(script, timeout=30)
+    if not ok:
+        return "Couldn't send it. Allow Ultron to control Mail in System Settings, Privacy and Security, Automation."
+    return f"Sent to {to}" + (f" with {os.path.basename(attach)}." if attach else ".")
+
+
+# ---------- 0.10 app control (Accessibility, through ultronctl) ----------
+BLOCKED_APPS = {"keychain access", "passwords", "1password", "bitwarden", "terminal", "iterm", "iterm2"}
+BLOCKED_WORDS = re.compile(r"privacy|security|password|passcode|filevault|users? (?:and|&) groups|touch id|login|keychain", re.I)
+ALWAYS_ASK = re.compile(r"\b(send|pay|buy|purchase|order|delete|remove|erase|trash|confirm|transfer|sign out|log out|unsubscribe)\b", re.I)
+
+
+def _app_valid(v):
+    """'list', 'read <App>', 'click <App>|<element>', 'type <App>|<text>', 'key <App>|<combo>'. Password managers,
+    Terminal and the privacy, password, user and FileVault parts of System Settings are blocked outright."""
+    verb, _, rest = v.partition(" ")
+    if verb == "list":
+        return not rest
+    app, _, arg = rest.partition("|")
+    app = app.strip()
+    if verb not in ("read", "click", "type", "key") or not M.APP.match(app) or app.lower() in BLOCKED_APPS:
+        return False
+    if app.lower() in ("system settings", "system preferences") and BLOCKED_WORDS.search(arg):
+        return False
+    return (verb == "read" and not arg) or (verb != "read" and 0 < len(arg) <= 300)
+
+
+def app_control(v):
+    verb, _, rest = v.partition(" ")
+    if verb == "list":
+        ok, out = ctl("app", "list")
+        return ("Open apps: " + ", ".join(json.loads(out)) + ".") if ok else out
+    app, _, arg = rest.partition("|")
+    app = app.strip()
+    if verb == "read":
+        ok, out = ctl("app", "read", app)
+        if not ok:
+            return out
+        items = json.loads(out)
+        parts = [f"{i['role']} {i['name']}" + (f" ({i['value']})" if i.get("value") else "") for i in items if i["name"]]
+        return f"{app} shows: " + "; ".join(parts[:40]) + ("; and more." if len(parts) > 40 else ".")
+    if verb == "click":
+        return ctl("app", "click", app, arg)[1]
+    sh("open", "-a", app)  # type and key go to the front app: bring this one forward first
+    time.sleep(0.4)
+    return ctl("type" if verb == "type" else "key", arg)[1]
 
 
 # ---------- 0.8.2 helpers that need the Mac ----------
@@ -466,6 +544,10 @@ TOOLS = [
       (r"(?:show me |find |list )?(?:my )?(?:recent|latest|newest) " + _KIND, "recent week {1}"),
       (r"(?:show|reveal) (?:me )?(?:my |the )?(.{2,60}?) (?:file|document|pdf) in finder", "reveal {1}")],
      lambda v: False, "files find <name>|open <name>|reveal <name>|recent <today|yesterday|week> <pdf|image|screenshot|download|document>"),
+    ("sendmail", lambda v: len(v.split("|")) >= 3 and _TEXT(v.split("|")[0]) and len(v) < 2000, sendmail, [],
+     lambda v: True, "sendmail <to: an address, a contact's name or me>|<subject>|<body>[|last to attach the file just found]"),
+    ("app", _app_valid, app_control, [], lambda v: not v.startswith(("list", "read")),
+     "app list | app read <App> | app click <App>|<button or menu name> | app type <App>|<text> | app key <App>|<keys like cmd+s>"),
     ("weather", lambda v: v.split("|")[0] in ("now", "today", "tomorrow", "week") and len(v) < 80, helpers.weather,
      [(rf"(?:{_W}|what'?s) the (?:weather|temperature|forecast)(?: like)?(?: (?:right )?now| outside| today)?|weather(?: today| now)?|"
        r"(?:how )?(?:hot|cold|warm) is it(?: outside)?|is it (?:raining|cold|hot)(?: outside)?|temperature outside", "today"),
@@ -530,18 +612,34 @@ def _remembered():
         return set()
 
 
+NEVER_REMEMBER = {"sendmail"}  # asks every time, whatever the user said before
+
+
+def _remember_key(action, value):
+    """What 'Always allow' covers: per app for app control ('click Notes'), else the exact action. None: never
+    remembered (sending, paying, deleting...)."""
+    if action in NEVER_REMEMBER:
+        return None
+    if action == "app":
+        verb, _, rest = value.partition(" ")
+        app, _, arg = rest.partition("|")
+        return None if ALWAYS_ASK.search(arg) else f"app {verb} {app.strip()}"
+    return f"{action} {value}"
+
+
 async def approve(action, value, unit="Ultron"):
     """Ask the user (bubble click or voice) before a change. True to go ahead. 'Always allow' is kept per action
-    and value, e.g. quitting Safari."""
-    key = f"{action} {value}"
-    if key in _remembered():
+    and value, e.g. quitting Safari; never for sending mail."""
+    key = _remember_key(action, value)
+    can_remember = key is not None
+    if can_remember and key in _remembered():
         return True
-    rid = await gate.ask(unit, "Mac", {"command": key}, True)
+    rid = await gate.ask(unit, "Mac", {"command": f"{action} {value}"}, can_remember)
     if rid is None:
         return False  # no page to ask on: don't
     while (ans := await gate.result(rid)) is None:
         await asyncio.sleep(0.25)
-    if ans == "always":
+    if ans == "always" and can_remember:
         ALLOWED.parent.mkdir(parents=True, exist_ok=True)
         ALLOWED.write_text(json.dumps(sorted(_remembered() | {key})))
     return ans in ("once", "always")

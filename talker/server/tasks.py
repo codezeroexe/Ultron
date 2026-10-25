@@ -26,6 +26,7 @@ TIERS = {
     "squad": ("sonnet", 40, 600, True),
     "legion": ("opus", 80, 1200, True),
 }
+LOCAL = os.getenv("ULTRON_LOCAL", "1") != "0"  # 0.9.2 local units and scripts first; ULTRON_LOCAL=0 always sends Claude
 USAGE = Path.home() / ".ultron" / "usage.json"  # {"2026-10-22": {"unit": 3, ...}}, for the full view's status bar
 
 
@@ -94,6 +95,8 @@ class TaskRunner:
     async def _run(self, tid, brief, tier):
         model, turns, limit, agents = TIERS[tier]
         base = {"type": "task", "id": tid, "brief": brief, "tier": tier, "name": f"{tier.title()} {tid}", "model": model}
+        if tier == "unit" and LOCAL and await self._local(tid, brief, base):  # 0.9.2: a script or a local unit did it
+            return
         if not await online():  # units need Claude; talking and Mac controls work offline
             self.running.pop(tid, None)
             await self.on_event({**base, "status": "failed", "result": OFFLINE})
@@ -139,6 +142,43 @@ class TaskRunner:
             await self.on_event({**base, "model": used, "status": "needs", "need": need[0], "reason": need[1]})
         else:
             await self.on_event({**base, "model": used, "status": "done" if ok else "failed", "result": result})
+
+    async def _local(self, tid, brief, base):
+        """A saved script, else a local unit when the decision layer is sure the tools cover the job. True when done
+        here; False hands the job to a Claude unit (also offline: then the Claude path says it's offline)."""
+        import local
+        who = {"model": base["model"]}
+        async def step(s):
+            await self.on_event({**base, **who, "status": "running", "step": s})
+        try:
+            script = local.find(brief)
+            if script:
+                who["model"] = "script"
+                await self.on_event({**base, "model": "script", "status": "running", "step": "saved script"})
+                ok, report = await local.run_script(script, step, base["name"])
+                if ok:
+                    self.running.pop(tid, None)
+                    await self.on_event({**base, "model": "script", "status": "done", "result": report})
+                    return True
+                logger.info(f"Task {tid}: script failed ({report}), trying again")
+            fits, p = await asyncio.to_thread(local.fits, brief)
+            logger.info(f"Task {tid}: local tools {'cover' if fits else 'do not cover'} it (p={p:.2f})")
+            if not fits:
+                return False
+            who["model"] = "local"
+            await self.on_event({**base, "model": "local", "status": "running", "step": "local unit"})
+            ok, report, steps = await local.run_unit(brief, step, base["name"])
+            if not ok:
+                logger.info(f"Task {tid}: local unit gave up ({report}) after {len(steps)} steps, Claude takes it")
+                return False
+            if local.save(brief, steps):
+                logger.info(f"Task {tid}: saved as a script ({len(steps)} steps)")
+            self.running.pop(tid, None)
+            await self.on_event({**base, "model": "local", "status": "done", "result": report})
+            return True
+        except Exception as e:
+            logger.warning(f"Task {tid}: local path failed ({e}), Claude takes it")
+            return False
 
     def cancel_all(self):
         for t in self.running.values():

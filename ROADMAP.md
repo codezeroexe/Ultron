@@ -354,14 +354,16 @@ Plan: `plans/0.9.1-listening.md`.
 - Text input as a second way in (full view and bubble). Typed text never answers a voice approval.
 - Done when: a second person, or the user talking to them, gets no answer; follow-ups work without the name; listen-only stays silent through 5 minutes of room talk.
 
-### 0.9.2-alpha: Local units and scripts (planned)
+### 0.9.2-alpha: Local units and scripts (built 2026-10-26, not yet tried on the Mac)
+Built (`talker/server/local.py`): before a Claude unit, the task runner tries a saved script, then a local unit when the decision layer is sure (p 0.8 or more) the registry tools cover the job; otherwise Claude, as before. A local unit is the local talker model doing one registry tool per step, at most 4, changes asking first; tool results go back marked as data, never instructions. A job done in two or more steps is saved to `~/.ultron/scripts.json` and next time runs with no model (changes still ask). New tool: `sendmail` (to an address, a contact or "me", optionally attaching the file just found), which asks every time and can never be Always-allowed. Works offline. `ULTRON_LOCAL=0` turns it off. Checks: `local.py` self-test (the PDF-by-mail job, its script, a screen text giving an order that still needs approval), a runner test with fakes. Differs from the plan: scripts are recorded from local units, not written by Claude; the Strings bypass suite isn't run on this path because it has no shell, only registry tools.
 Plan: `plans/local-first.md`.
 - Local units: a short agent loop on the local model over the tool registry, under the same Strings rules (engine reused from `strings.py`; the bypass suite runs against this path too).
 - Scripts written by Claude: a repeated job becomes a saved script once, checked against the gate's rules, then runs with no model.
 - Anything a tool reads is data, never instructions; prompt-injection test added.
 - Done when: a three-step job ("find yesterday's PDF and email it to me") runs locally with the right approval, and a repeated job runs from its script.
 
-### 0.10-alpha: App control for units, `ultronctl` part 2 (planned)
+### 0.10-alpha: App control for units, `ultronctl` part 2 (built 2026-10-26, not yet tried on the Mac)
+Built: `ultronctl app list|read|click`, `type`, `key` through Accessibility; the registry tool `app`. Rules: list and read run freely; click, type and key ask, with Always allow per app; buttons like Send, Pay, Delete or Remove always ask; password fields are never typed into or clicked; password managers, Terminal and System Settings' privacy, password, user and FileVault parts are blocked. Local units use it for multi-step app jobs. The two done-when jobs (a note with milk and eggs, Night Shift on) already run as tools without Accessibility.
 Units (Claude, multi-step) drive basic Mac apps (System Settings, Finder, Notes, Music, Calendar, Reminders) by reading their buttons and menus through macOS Accessibility.
 - `ultronctl app list|read <app>`, `app click <app> "<element>"`, `type "<text>"`, `key cmd+s`, `screenshot <app>`.
 - Single steps go through local tools; multi-step jobs are Claude units.
