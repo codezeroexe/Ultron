@@ -104,3 +104,21 @@ assert tools._remember_key("quit", "Safari") == "quit Safari"
 assert M.parse_marker("app click Notes|New Note") == ("app", "click Notes|New Note")
 assert M.parse_marker("sendmail me|Hi|Here it is|last") == ("sendmail", "me|Hi|Here it is|last") and M.needs_ask("sendmail", "me|Hi|x")
 print("app control and mail rules ok")
+
+# 0.11 memory: what the user says -> (tool, value); "forget everything" asks first and is never remembered
+MEMORY = {"what do you know about me": ("memory", "show"), "What do you remember about me?": ("memory", "show"),
+          "tell me what you know about me": ("memory", "show"), "export my memory": ("memory", "export"),
+          "update your memory": ("memory", "learn"), "forget that I work at Acme": ("forget", "I work at Acme"),
+          "forget my sister's name": ("forget", "my sister's name"), "Forget about my old job.": ("forget", "my old job"),
+          "forget everything": ("forget", "everything"), "forget everything you know about me": ("forget", "everything"),
+          "wipe your memory": ("forget", "everything")}
+for said, want in MEMORY.items():
+    assert M.parse_quick(said) == want, (said, M.parse_quick(said))
+for said in ["forget it", "forget that", "forget about it", "never mind, forget it", "don't forget to buy milk", "forget to call mum",
+             "I forgot my keys", "what do you know about mars"]:
+    got = M.parse_quick(said)
+    assert not got or got[0] not in ("memory", "forget"), (said, got)
+assert M.parse_marker("forget I work at Acme") == ("forget", "I work at Acme") and M.parse_marker("memory show") == ("memory", "show")
+assert M.needs_ask("forget", "everything") and not M.needs_ask("forget", "my old job") and not M.needs_ask("memory", "export")
+assert tools._remember_key("forget", "everything") is None  # "Always allow" never covers wiping memory
+print(f"memory phrases ok ({len(MEMORY)})")

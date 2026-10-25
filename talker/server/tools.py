@@ -590,6 +590,22 @@ TOOLS = [
      lambda v: False, "eta <place>"),
 ]
 
+# ---------- 0.11 memory (memory.py): what Ultron knows about the user ----------
+import memory  # noqa: E402 (kept with its block, so parallel changes to the list above merge cleanly)
+TOOLS += [
+    ("memory", lambda v: v in ("show", "export", "learn"),
+     lambda v: {"show": memory.say_known, "export": memory.say_export, "learn": memory.say_learn}[v](),
+     [(r"what do you know about me|what (?:do you|have you) (?:remember|learn(?:ed|t)) about me|tell me what you know about me|"
+       r"what do you know of me", "show"),
+      (r"export (?:my |your |the )?memory|save (?:my |your )?memory to (?:a )?file", "export"),
+      (r"update your memory|learn from (?:today|today'?s conversations?)", "learn")],
+     lambda v: False, "memory show|export|learn"),
+    ("forget", memory.forget_valid, memory.say_forget,
+     [(r"forget everything(?: (?:about me|you know(?: about me)?))?|(?:wipe|erase|delete|clear) (?:your |my |all )?memory", "everything"),
+      (r"forget (?:that |about )?(.{2,80}?)", 1)],
+     lambda v: v == "everything", "forget <words of the fact>|everything (asks first)"),
+]
+
 
 # Phrase values: a fixed string, a group number (0 = the first group that matched), or a template with {0} / {n}.
 for name, valid, run, phrases, asks, _help in TOOLS:
@@ -612,7 +628,7 @@ def _remembered():
         return set()
 
 
-NEVER_REMEMBER = {"sendmail"}  # asks every time, whatever the user said before
+NEVER_REMEMBER = {"sendmail", "forget"}  # asks every time, whatever the user said before (0.11: wiping memory too)
 
 
 def _remember_key(action, value):
