@@ -25,12 +25,25 @@ final class OrbPanel: NSPanel {
     }
 }
 
-/// Thin overlay over the orb: a click expands. The orb stays pinned to its corner (no dragging).
+/// Thin overlay over the orb: a click expands; a drag moves the orb, and letting go snaps it to the nearest corner.
 final class ClickView: NSView {
     var onClick: (() -> Void)?
+    var onDrag: ((NSPoint) -> Void)?  // how far the mouse moved since the last call, in screen points
+    var onDrop: (() -> Void)?
+    private var last: NSPoint?
+    private var moved = false
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with e: NSEvent) {}
-    override func mouseUp(with e: NSEvent) { onClick?() }
+    override func mouseDown(with e: NSEvent) { last = NSEvent.mouseLocation; moved = false }
+    override func mouseDragged(with e: NSEvent) {
+        guard let l = last else { return }
+        let p = NSEvent.mouseLocation
+        let dx = p.x - l.x, dy = p.y - l.y
+        if !moved && dx * dx + dy * dy < 16 { return }  // a shaky click (under 4 points) is still a click
+        moved = true
+        onDrag?(NSPoint(x: p.x - l.x, y: p.y - l.y))
+        last = p
+    }
+    override func mouseUp(with e: NSEvent) { if moved { onDrop?() } else { onClick?() }; last = nil }
 }
 
 final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
@@ -63,10 +76,31 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private var full = false
     private var morph: (from: NSRect, to: NSRect, r0: CGFloat, r1: CGFloat, t0: CFTimeInterval, dur: Double)?
     private var link: CADisplayLink?
-    /// Orb corner: bottom right (default) or top right, chosen in the menu.
-    var atTop = UserDefaults.standard.bool(forKey: "orbAtTop") {
-        didSet { UserDefaults.standard.set(atTop, forKey: "orbAtTop"); if !full && morph == nil { settle(orbFrame()) } }
+    /// Which corner the orb lives in, remembered per display: "tr", "br" (default), "tl", "bl". Dragging the orb
+    /// snaps it to the nearest corner; the menu's "Orb at top" flips top and bottom.
+    private var cornerKey: String { "orbCorner." + (NSScreen.main ?? NSScreen.screens[0]).localizedName }
+    var corner: String {
+        get { UserDefaults.standard.string(forKey: cornerKey) ?? (UserDefaults.standard.bool(forKey: "orbAtTop") ? "tr" : "br") }
+        set { UserDefaults.standard.set(newValue, forKey: cornerKey); reshape() }
     }
+    var atTop: Bool {
+        get { corner.hasPrefix("t") }
+        set { corner = (newValue ? "t" : "b") + String(corner.suffix(1)) }
+    }
+    private var onLeft: Bool { corner.hasSuffix("l") }
+    /// Idle for a while (the page says so): a small still dot instead of the full orb.
+    private var resting = false
+    /// The caption rides in the orb's own glass: the orb stretches into a pill this much wider while it speaks.
+    private var pill: CGFloat = 0
+    private let cap = NSTextField(wrappingLabelWithString: "")
+    private var capWords: [String] = []
+    private var capShown = 0
+    private var capUnit = false
+    private var capTimer: Timer?
+    private var capHide: Timer?
+    private static let capFont = NSFont.systemFont(ofSize: 14, weight: .medium)
+    /// Put away because a full-screen app (a video, a Keynote presentation) came to the front.
+    private var fsHidden = false
 
     var visible: Bool { panel.isVisible }
     var isFull: Bool { full }
@@ -104,6 +138,13 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         web.wantsLayer = true
         web.layer?.masksToBounds = true
         for v in [frost, glass, dim, web, drag] as [NSView] { container.addSubview(v) }
+        for v in [frost, glass, dim, drag] as [NSView] { v.autoresizingMask = [.width, .height] }  // follow the pill
+        cap.font = Self.capFont
+        cap.textColor = .white
+        cap.isSelectable = false
+        cap.maximumNumberOfLines = 0
+        cap.isHidden = true
+        container.addSubview(cap, positioned: .below, relativeTo: drag)
 
         // Close button for full mode (top left, like a window's close button): shrinks back to the orb.
         close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")
@@ -132,6 +173,17 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         web.navigationDelegate = self
         panel.onEscape = { [weak self] in self?.escape() }
         drag.onClick = { [weak self] in self?.setMode(full: true) }
+        drag.onDrag = { [weak self] d in
+            guard let self, !self.full, self.morph == nil else { return }
+            self.panel.setFrameOrigin(NSPoint(x: self.panel.frame.minX + d.x, y: self.panel.frame.minY + d.y))
+        }
+        drag.onDrop = { [weak self] in self?.snap() }
+        // A full-screen app in front (a video, a presentation): the resting orb steps out of the way.
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.checkFullScreen() }  // after the space settles
+            }
+        }
         panel.delegate = self
         settle(orbFrame())
         // Switching to another app shrinks the full view back to the orb.
@@ -157,9 +209,126 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
 
     private func screenFrame() -> NSRect { (NSScreen.main ?? NSScreen.screens[0]).visibleFrame }
 
+    /// The orb alone, in its corner. Resting, it is a 64-point dot where the full orb's centre was.
     private func orbFrame() -> NSRect {
-        let v = screenFrame(), s = Self.orbSize, m = Self.margin
-        return NSRect(x: v.maxX - s.width - m, y: atTop ? v.maxY - s.height - m : v.minY + m, width: s.width, height: s.height)
+        let v = screenFrame(), big = Self.orbSize.width, m = Self.margin, s: CGFloat = resting ? 64 : big
+        let x0 = onLeft ? v.minX + m : v.maxX - big - m, y0 = atTop ? v.maxY - big - m : v.minY + m
+        return NSRect(x: x0 + (big - s) / 2, y: y0 + (big - s) / 2, width: s, height: s)
+    }
+
+    /// The orb plus the caption pill, which grows away from the screen edge.
+    private func panelFrame() -> NSRect {
+        let o = orbFrame()
+        guard pill > 0 else { return o }
+        return NSRect(x: onLeft ? o.minX : o.maxX - o.width - pill, y: o.minY, width: o.width + pill, height: o.height)
+    }
+
+    /// Animate the panel to where it should be now (pill, resting dot, corner); instant when hidden.
+    private func reshape() {
+        guard !full, morph == nil else { return }
+        let to = panelFrame()
+        guard panel.isVisible else { settle(to); return }
+        cap.isHidden = true  // laid out again when the shape lands
+        let resize = abs(to.height - panel.frame.height) > 0.5
+        web.autoresizingMask = resize ? [.width, .height] : (onLeft ? [.maxXMargin] : [.minXMargin])  // the orb keeps its size in a pill
+        let r = to.height / 2
+        glass.cornerRadius = r
+        dim.layer?.cornerRadius = r
+        frost.layer?.cornerRadius = r
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.3
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            self.panel.animator().setFrame(to, display: true)
+        }, completionHandler: { [weak self] in
+            guard let self, !self.full, self.morph == nil else { return }
+            self.settle(self.panelFrame())
+            self.panel.invalidateShadow()
+        })
+    }
+
+    /// Let go after a drag: the nearest corner of this display.
+    private func snap() {
+        let v = screenFrame(), f = panel.frame
+        dropPill()
+        corner = (f.midY > v.midY ? "t" : "b") + (f.midX < v.midX ? "l" : "r")  // the setter animates it there
+    }
+
+    private func dropPill() {
+        capTimer?.invalidate(); capHide?.invalidate()
+        pill = 0
+        cap.isHidden = true
+    }
+
+    /// A caption for the orb's own pill. False when the orb can't carry it (full view, moving, hidden, resting,
+    /// captions off): the bubble shows it instead, as before.
+    private func showCaption(_ m: [String: Any]) -> Bool {
+        let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let on = UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true
+        guard on, !full, morph == nil, panel.isVisible, !resting, !text.isEmpty else { return false }
+        let dur = max(0.2, (m["dur"] as? NSNumber)?.doubleValue ?? 2)
+        capTimer?.invalidate(); capHide?.invalidate()
+        capWords = text.split(separator: " ").map(String.init)
+        capUnit = m["unit"] as? Bool ?? false
+        capShown = capUnit ? capWords.count : 1  // a unit's report shows at once; Ultron's words come in time with the voice
+        let one = (text as NSString).size(withAttributes: [.font: Self.capFont]).width
+        let want = min(340, max(110, one + 8)) + 34  // text width plus padding; long lines wrap
+        if abs(want - pill) > 1 { pill = want; reshape() } else { layoutCap() }
+        renderCap()
+        if capShown < capWords.count {
+            capTimer = Timer.scheduledTimer(withTimeInterval: dur / Double(capWords.count), repeats: true) { [weak self] t in
+                guard let self else { t.invalidate(); return }
+                self.capShown += 1
+                self.renderCap()
+                if self.capShown >= self.capWords.count { t.invalidate() }
+            }
+        }
+        capHide = Timer.scheduledTimer(withTimeInterval: dur + 2.5, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.dropPill()
+            self.reshape()
+        }
+        return true
+    }
+
+    private func renderCap() {
+        var s = capWords.prefix(capShown).joined(separator: " ")
+        if s.count > 170 { s = "…" + String(s.suffix(170)) }  // the newest words, about five lines
+        cap.stringValue = s
+        cap.textColor = capUnit ? NSColor(srgbRed: 0.98, green: 0.78, blue: 0.46, alpha: 1) : .white
+        layoutCap()
+    }
+
+    /// The caption beside the orb, centred in the pill's height.
+    private func layoutCap() {
+        guard pill > 0, !full else { cap.isHidden = true; return }
+        let b = container.bounds, side = min(b.width, b.height), w = max(0, b.width - side - 26)
+        let fit = (cap.stringValue as NSString).boundingRect(with: NSSize(width: w, height: 1000), options: [.usesLineFragmentOrigin],
+                                                             attributes: [.font: Self.capFont]).height
+        let h = min(b.height - 16, ceil(fit) + 2)
+        cap.frame = NSRect(x: onLeft ? side + 4 : 22, y: ((b.height - h) / 2).rounded(), width: w, height: h)
+        cap.isHidden = abs(b.width - panelFrame().width) > 1  // only once the pill has landed
+    }
+
+    /// Is a full-screen window in front? Window sizes come from the window list (no permission needed for those).
+    private func checkFullScreen() {
+        guard let s = NSScreen.main, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid() else { return }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let fs = list.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                  (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let b = w[kCGWindowBounds as String] as? [String: Any] else { return false }
+            let wd = (b["Width"] as? NSNumber)?.doubleValue ?? 0, ht = (b["Height"] as? NSNumber)?.doubleValue ?? 0
+            return wd >= Double(s.frame.width) && ht >= Double(s.frame.height)
+        }
+        if fs, panel.isVisible, !full, page.state == "idle", page.awaiting == 0 {
+            fsHidden = true
+            panel.orderOut(nil)
+            js("ultron.setVisible(false)")
+        } else if !fs, fsHidden {
+            fsHidden = false
+            js("ultron.setVisible(true)")
+            panel.orderFrontRegardless()
+        }
     }
 
     @objc private func closeFull() { setMode(full: false) }
@@ -192,19 +361,22 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
 
     func load() { web.load(URLRequest(url: Self.page)) }
 
-    func show() { js("ultron.setVisible(true)"); panel.orderFrontRegardless() }
-    func hide() { disarmEsc(); setMode(full: false); panel.orderOut(nil); js("ultron.setVisible(false)") }  // hidden orb draws nothing
+    func show() { fsHidden = false; js("ultron.setVisible(true)"); panel.orderFrontRegardless() }
+    func hide() { disarmEsc(); setMode(full: false); dropPill(); settle(panelFrame()); panel.orderOut(nil); js("ultron.setVisible(false)") }  // hidden orb draws nothing
 
     /// Steady state: the panel at `frame`, every layer filling it.
     private func settle(_ frame: NSRect) {
         panel.setFrame(frame, display: true)
         let b = container.bounds
-        for v in [frost, glass, dim, web, drag] as [NSView] { v.frame = b }
-        let r = full ? 18 : Self.orbSize.width / 2
+        for v in [frost, glass, dim, drag] as [NSView] { v.frame = b }
+        let side = min(b.width, b.height)  // the orb's square, at the corner end of a pill
+        web.frame = full ? b : NSRect(x: onLeft ? 0 : b.width - side, y: 0, width: side, height: side)
+        let r = full ? 18 : b.height / 2
         glass.cornerRadius = r
         dim.layer?.cornerRadius = r
         frost.layer?.cornerRadius = r
-        web.layer?.cornerRadius = r
+        web.layer?.cornerRadius = full ? 18 : side / 2
+        layoutCap()
         close.setFrameOrigin(NSPoint(x: 18, y: b.height - 40))
         quit.setFrameOrigin(NSPoint(x: 46, y: b.height - 40))
     }
@@ -214,6 +386,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     /// which looked choppy) and draws the orb moving and gaining detail inside the same moving glass shape.
     func setMode(full f: Bool) {
         guard f != full || !panel.isVisible else { return }
+        if pill > 0 || resting { dropPill(); resting = false; settle(orbFrame()) }  // the morph starts from the plain orb
         full = f
         panel.full = f
         drag.isHidden = f
@@ -335,7 +508,11 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                              running: msg["running"] as? Int ?? 0, awaiting: msg["awaiting"] as? Int ?? 0,
                              connected: msg["connected"] as? Bool ?? false)
             onState?()
-        case "caption", "approval", "approval_done": onBubble?(msg)
+        case "caption": if !showCaption(msg) { onBubble?(msg) }  // the orb's pill, else the bubble
+        case "approval", "approval_done": onBubble?(msg)
+        case "rest":  // the page: idle for a while (a small still dot), or not any more
+            let r = msg["on"] as? Bool ?? false
+            if r != resting { resting = r; if r { dropPill() }; reshape() }
         case "listen":
             listenMode = msg["mode"] as? String ?? listenMode
         case "personality":

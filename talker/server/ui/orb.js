@@ -86,7 +86,7 @@ class Orb {
   step(t) { const k = Math.min(4, this.lt == null ? 1 : (t - this.lt) * 60); this.lt = t; const isT = this.state === "task";
     const ease = (v, to, r) => v + (to - v) * Math.min(1, r * k);
     this.energy = ease(this.energy, { speak: 1, listen: .45, think: .55, task: .6 }[this.state] ?? .12, .04);
-    this.think = ease(this.think, this.state === "think" ? 1 : 0, .08); this.appr = ease(this.appr, this.approval ? 1 : 0, .06); this.task = ease(this.task, isT ? 1 : 0, .05);
+    this.think = ease(this.think, this.state === "think" ? 1 : 0, .08); this.li = ease(this.li || 0, this.state === "listen" && !this.muted ? 1 : 0, .08); this.appr = ease(this.appr, this.approval ? 1 : 0, .06); this.task = ease(this.task, isT ? 1 : 0, .05);
     let run = 0; for (let i = 0; i < this.units.length; i++) if (this.units[i].status === "running") run = 1;
     this.ru = ease(this.ru, run, .06); this.idl = ease(this.idl, this.state === "idle" && !this.approval ? 1 : 0, .04);
     this.mu = ease(this.mu, this.muted ? 1 : 0, .1); this.di = ease(this.di, this.disconnected ? 1 : 0, .1);
@@ -414,5 +414,14 @@ class Orb {
     ctx.globalAlpha = 1; if (!holo) { g = ctx.createRadialGradient(cx - r * .38, cy - r * .45, 0, cx - r * .38, cy - r * .45, r * .45); g.addColorStop(0, "rgba(255,255,255,.22)"); g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx - r * .38, cy - r * .45, r * .42, r * .3, -.6, 0, 6.283); ctx.fill(); }
     if (mu > .02) { ctx.globalAlpha = mu * .3; ctx.strokeStyle = "#A0A0A4"; ctx.lineWidth = Math.max(1, R / L(30, 60)); ctx.beginPath(); ctx.arc(cx, cy, r * 1.08, 0, 6.283); ctx.stroke(); }  // muted: faint ring
+    // State cues, readable from the corner of the eye: listening ripples out with the mic level, thinking is an arc
+    // orbiting slowly. Speaking already pulses with the voice (e).
+    const li = this.li || 0;
+    if (li > .02) { ctx.lineWidth = Math.max(1, R / 70); ctx.strokeStyle = rgba(1);
+      for (let i = 0; i < 2; i++) { const ph = ((t * (.55 + e * 1.6) + i * .5) % 1);
+        ctx.globalAlpha = li * (1 - ph) * (.18 + Math.min(.6, e * 2.2)); ctx.beginPath(); ctx.arc(cx, cy, r * (1.1 + ph * .55), 0, 6.283); ctx.stroke(); } }
+    if (K > .02) { const a0 = t * 1.3; ctx.lineWidth = Math.max(1.2, R / 45); ctx.lineCap = "round"; ctx.strokeStyle = rgba(1);
+      ctx.globalAlpha = K * .55; ctx.beginPath(); ctx.arc(cx, cy, r * 1.2, a0, a0 + 1.3); ctx.stroke();
+      ctx.globalAlpha = K * .25; ctx.beginPath(); ctx.arc(cx, cy, r * 1.2, a0 + 3.14, a0 + 3.14 + .6); ctx.stroke(); }
     ctx.restore(); }
 }

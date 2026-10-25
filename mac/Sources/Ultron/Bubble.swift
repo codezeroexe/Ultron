@@ -328,15 +328,15 @@ final class BubbleController: NSObject {
         guard mode != .none else { return }
         let o = orb.panel.frame
         // During the full-view morph the orb panel covers the screen: stay hidden until it is orb-sized again.
-        guard orb.visible, !orb.isFull, abs(o.width - OrbController.orbSize.width) < 1, abs(o.height - OrbController.orbSize.height) < 1 else {
+        guard orb.visible, !orb.isFull, o.width < 700, o.height <= OrbController.orbSize.height + 1 else {  // the orb, its caption pill or its resting dot
             if panel.isVisible { panel.orderOut(nil); panel.alphaValue = 1 }
             return
         }
         let scr = (orb.panel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         var f = NSRect(origin: .zero, size: size)
-        let top = o.midY > scr.midY
-        f.origin = top ? NSPoint(x: o.maxX - size.width, y: o.minY - Self.gap - size.height)
-                       : NSPoint(x: o.minX - Self.gap - size.width, y: o.minY + 8)
+        let top = o.midY > scr.midY, left = o.midX < scr.midX  // the orb can live in any corner
+        f.origin = top ? NSPoint(x: left ? o.minX : o.maxX - size.width, y: o.minY - Self.gap - size.height)
+                       : NSPoint(x: left ? o.maxX + Self.gap : o.minX - Self.gap - size.width, y: o.minY + 8)
         f.origin.x = min(max(f.origin.x, scr.minX + 8), scr.maxX - size.width - 8)
         f.origin.y = min(max(f.origin.y, scr.minY + 8), scr.maxY - size.height - 8)
         if !panel.isVisible {

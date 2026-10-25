@@ -7,10 +7,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var bubble = BubbleController(orb: orb)
     let locator = Locator()
     let events = SystemEvents()  // 0.12: unlock and wake, for routines
+    let glow = EdgeGlow()  // a soft glow at the screen edges while listening (Glow.swift)
     let apps = AppsBridge()  // 0.17: the Services menu and ultron:// links (Apps.swift)
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
-    var talk, presence, corner, captions, mute, restart, startStop, login, persona, addressed: NSMenuItem!
+    var talk, presence, corner, captions, mute, restart, startStop, login, persona, addressed, glowItem: NSMenuItem!
 
     // ---- 0.17 apps: links are handled from before launch finishes, so a link that launched the app is caught ----
     func applicationWillFinishLaunching(_ n: Notification) { apps.installLinks() }
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         presence = add("Show presence", #selector(togglePanel))
         corner = add("Orb at top", #selector(toggleCorner))
         captions = add("Show captions", #selector(toggleCaptions))
+        glowItem = add("Glow while listening", #selector(toggleGlow))
         mute = add("Mute", #selector(muteMic))
         addressed = add("Answer only when addressed", #selector(toggleAddressed))
         persona = add("Personality", #selector(noop))
@@ -48,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         bubble.onAnswer = { [orb] id, a in orb.answer(id, a) }
         orb.onBubble = { [bubble] m in bubble.handle(m) }
-        orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone() }
+        orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone(); self?.updateGlow() }
         backend.onChange = { [weak self] in self?.refreshIcon() }
         backend.onReady = { [orb, locator, apps] in orb.load(); locator.resend(); apps.backendReady() }
         locator.log = { [backend] s in backend.note(s) }
@@ -113,6 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: actions
     @objc func noop() {}
+    @objc func toggleGlow() { EdgeGlow.enabled.toggle(); updateGlow() }
+    func updateGlow() { glow.set(orb.visible && orb.page.mic && orb.page.state == "listen", color: orb.accent) }
     @objc func toggleCaptions() {
         UserDefaults.standard.set(!(UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true), forKey: "showCaptions")
         bubble.captionsChanged()
@@ -136,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ m: NSMenu) {
         presence.title = orb.visible ? "Hide" : "Show presence"
         corner.state = orb.atTop ? .on : .off
+        glowItem.state = EdgeGlow.enabled ? .on : .off
         captions.state = (UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true) ? .on : .off
         mute.isEnabled = orb.page.mic
         addressed.state = orb.listenMode == "always" ? .off : .on

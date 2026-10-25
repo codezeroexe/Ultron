@@ -127,7 +127,13 @@ const setState = s => { state = s; clearTimeout(thinkTimer); if (s === "think") 
 const post = m => window.webkit?.messageHandlers?.ultron?.postMessage(m);
 let lastRep = "";
 const snap = () => ({ state, mic: !muted, running: Object.values(tasks).filter(t => t.status === "running").length, awaiting: awaiting(), connected });
-function report() { const s = snap(), j = JSON.stringify(s); if (j !== lastRep) { lastRep = j; post({ type: "state", ...s }); } }
+function report() { const s = snap(), j = JSON.stringify(s); if (j !== lastRep) { lastRep = j; post({ type: "state", ...s }); restCheck(); } }
+// Resting: idle for 8 s with nothing waiting, the app shrinks the orb to a small still dot; any change grows it back.
+let resting = false, restT = null;
+function setRest(on) { if (on === resting) return; resting = on; post({ type: "rest", on }); }
+function restCheck() { clearTimeout(restT); let idle; try { idle = SHELL && mode === "orb" && orb.state === "idle" && !pending.size && !hidden; } catch { return; }  // early calls: before those exist
+  if (!idle) return setRest(false); restT = setTimeout(() => setRest(true), 8000); }
+addEventListener("resize", () => fit());  // the app resizes the orb (resting dot, back to full size)
 // In the app the mic hardware is really off while muted (track stopped, no orange dot); ⌥ Space acquires it again.
 // In a browser it only toggles the track, as before.
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
@@ -490,7 +496,9 @@ addEventListener("keydown", e => {
 });
 // The orb sits on screen all day, so it redraws only as often as its state needs. rAF already pauses when hidden.
 // ponytail: frame cap on a 2D canvas; move the drawing to WebGL if the Mac still runs warm.
-const FPS = { speak: 60, think: 30, task: 30, listen: 30, idle: 20 };
+const FPS_FULL = { speak: 60, think: 30, task: 30, listen: 30, idle: 20 };
+// The small orb needs less: 12 frames a second idle (it barely moves), 24 thinking, 30 for the listening ripples.
+const FPS_MINI = { speak: 50, think: 24, task: 24, listen: 30, idle: 12 };
 let lastDraw = -1e9;
 // ---- 0.14 power: the orb's motion follows the power mode (/api/power policy.orb): "full" always moves, "active" is
 // still while resting, "none" (Saver) never moves: one frame per state change, so nothing draws in between.
@@ -500,12 +508,12 @@ async function pollPower() {
   try { const r = await fetch("/api/power"); if (r.ok) orbPower = (await r.json()).policy?.orb || "full"; } catch {}
 }
 setInterval(pollPower, 60e3); pollPower();
-const still = () => orbPower === "none" || (orbPower === "active" && orb.state === "idle");
+const still = () => resting || orbPower === "none" || (orbPower === "active" && orb.state === "idle");
 // ---- end 0.14 power ----
 (function draw(t) {
   requestAnimationFrame(draw);  // first, so one bad frame can't stop the orb for good
   if (morph && morphFrame(t)) lastDraw = t;  // every frame while the app morphs
   else if (!hidden && !orb.mo && still()) { if (drawnState !== orb.state) { drawnState = orb.state; lastDraw = t; orb.draw(t / 1000); } }  // 0.14
-  else if (!hidden && t - lastDraw >= 1000 / (orb.mo ? 60 : FPS[orb.state] || 15) - 2) { lastDraw = t; drawnState = ""; orb.draw(t / 1000); }  // a personality entrance (orb.mo) runs at 60/s
+  else if (!hidden && t - lastDraw >= 1000 / (orb.mo ? 60 : (mode === "orb" ? FPS_MINI : FPS_FULL)[orb.state] || 15) - 2) { lastDraw = t; drawnState = ""; orb.draw(t / 1000); }  // a personality entrance (orb.mo) runs at 60/s
 })(0);
 </script></body></html>
