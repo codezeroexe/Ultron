@@ -31,11 +31,14 @@ cleanup() { kill $BOT_PID $LLAMA_PID 2>/dev/null; }
 trap 'cleanup; exit 0' INT TERM
 trap cleanup EXIT
 
+# health.py (1.4) restarts the talker only when this script started it, with the same command line (keep in step).
+export ULTRON_LLAMA_OWNED=0
 if ! curl -s http://127.0.0.1:$PORT/v1/models | grep -q gguf; then  # llama-server specifically, not any app answering /health
   # Thinking off: a voice turn can't wait for hidden reasoning.
   llama-server -m "$TALKER_MODEL" --host 127.0.0.1 --port $PORT -ngl 99 -c 8192 -fa on --jinja \
     --reasoning-budget 0 --chat-template-kwargs '{"enable_thinking":false}' > llama-server.log 2>&1 &
   LLAMA_PID=$!
+  export ULTRON_LLAMA_OWNED=1 ULTRON_LLAMA_PID=$LLAMA_PID ULTRON_LLAMA_MODEL="$TALKER_MODEL"
   echo "Starting talker model on port $PORT..."
   until curl -s http://127.0.0.1:$PORT/health | grep -q ok; do sleep 1; done
 fi

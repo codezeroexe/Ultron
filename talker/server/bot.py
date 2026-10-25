@@ -55,6 +55,8 @@ import personality
 import place
 import memory  # 0.11: what Ultron knows about the user
 from turnlog import TurnLog
+import health  # 1.4 resilience
+import stats as usage_stats  # 1.3 stats (not `stats`: that name is the /api/stats route below)
 
 load_dotenv(override=True)
 
@@ -143,6 +145,7 @@ PENDING = []  # task results that ended while no page was connected; reported to
 
 async def route_task_event(event):
     """Send a task event to the session that started the task, else the newest session, else keep the result."""
+    usage_stats.record_task(event)  # 1.3: one requests.jsonl line when a task ends (script, local or Claude)
     owner = next((m for m in SESSIONS if event["id"] in m.mine), SESSIONS[-1] if SESSIONS else None)
     if owner:
         await owner.on_task_event(event)
@@ -210,13 +213,17 @@ async def run_bot(webrtc_connection):
     tts = TTSMLXIsolated(model=TTS_MODEL, voice=personality.ALL[who]["voice"], sample_rate=24000)
     tts.set_voice(personality.ALL[who]["voice"], personality.ALL[who]["depth"])
     # tts = TTSMLXIsolated(model="Marvis-AI/marvis-tts-250m-v0.1", voice=None)
+    health.watch_tts(tts)  # 1.4: /api/health reports this session's TTS worker
 
+    # 1.4: the local llama-server (no key, one model: the name is ignored), or the cloud fallback when it is set up
+    # and the local talker is down or the Mac is on battery below 20% (health.talker_for_session logs the choice).
+    talker = await health.talker_for_session(LLM_URL)
     llm = OpenAILLMService(
-        api_key="none",  # local llama-server, no auth
-        model="ultron",  # llama-server serves one model and ignores the name
+        api_key=talker["key"],
+        model=talker["model"],
         # model="google/gemma-3-12b",  # Medium-sized model. Uses ~8.5GB of RAM.
         # model="mlx-community/Qwen3-235B-A22B-Instruct-2507-3bit-DWQ", # Large model. Uses ~110GB of RAM!
-        base_url=LLM_URL,
+        base_url=talker["url"],
         max_tokens=300,
     )
 
@@ -318,6 +325,7 @@ async def run_bot(webrtc_connection):
         listen.ACTIVE.discard(addressee)
         REFRESH.discard(refresh_instructions)
         turns.flush()  # 0.11: a turn still open is logged
+        health.unwatch_tts(tts)
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)
@@ -426,6 +434,29 @@ async def stats():
                     pass
     times.sort()
     return {"today": usage_today(), "reply_median": round(times[len(times) // 2], 2) if times else None}
+
+
+# ---- 1.3 stats and 1.4 health ----
+@app.get("/api/stats/usage", include_in_schema=False)
+async def stats_usage():
+    """Today, the last 7 and 14 days, and the 0.13-beta checks (a)-(e), for the full view's STATS card."""
+    return await asyncio.to_thread(usage_stats.summary)
+
+
+@app.get("/api/health", include_in_schema=False)
+async def get_health():
+    """Each part's state (talker, TTS, Claude worker, server, battery) and the talker fallback."""
+    return health.report()
+
+
+@app.on_event("startup")
+async def _health_start():
+    health.start(LLM_URL)
+
+
+@app.on_event("shutdown")
+async def _health_stop():
+    health.stop()
 
 
 @app.get("/api/personality", include_in_schema=False)

@@ -424,11 +424,13 @@ Built (`talker/server/phone.py`): an approval left unanswered for 20 s goes to t
 - Echo cancellation so it works without headphones.
 - Done when: a full conversation works on the Mac's speakers without Ultron hearing itself.
 
-### 1.3: Stats
+### 1.3: Stats (built 2026-10-26, not yet tried on the Mac)
+Built (`talker/server/stats.py`): today, 7 and 14 days: days used, median and p90 reply time, units by tier and model (Haiku, Sonnet, Opus, local, script), share answered locally, risky actions that ran without approval, and the 0.13-beta checks (a) to (e) with their numbers; a requests log (`~/.ultron/requests.jsonl`) records how each turn was handled. STATS card in the full view, `/api/stats/usage`, and by voice ("how am I using you"). The usage-limit check reads Claude's error wording, which is a guess.
 - Usage dashboard in the full view: days used, median latency, spend by model tier, share answered locally, unapproved risky actions.
 - Done when: it runs on real logs and matches the beta test numbers.
 
-### 1.4: Resilience
+### 1.4: Resilience (built 2026-10-26, not yet tried on the Mac)
+Built (`talker/server/health.py`): llama-server checked every 30 s and restarted with run.sh's exact command if this backend started it (never an attached one; gives up after 3 restarts in 10 minutes); TTS worker, Claude worker and battery reported at `/api/health` and as a dot in the full view; a dead TTS worker now re-initialises on the next sentence (it used to fail every sentence after). The app restarts a backend it owns after 3 missed pings. Optional cloud talker (`ULTRON_CLOUD_LLM_URL`, `_MODEL`, `_KEY`, off by default) for new sessions when the local talker is down or the battery is under 20%; the router and local units stay local.
 - Cloud fallback for the talker when the Mac is busy or on battery.
 - Health checks and automatic restart for each part.
 

@@ -28,7 +28,9 @@ TIERS = {
     "legion": ("opus", 80, 1200, True),
 }
 LOCAL = os.getenv("ULTRON_LOCAL", "1") != "0"  # 0.9.2 local units and scripts first; ULTRON_LOCAL=0 always sends Claude
-USAGE = Path.home() / ".ultron" / "usage.json"  # {"2026-10-22": {"unit": 3, ...}}, for the full view's status bar
+# {"2026-10-22": {"unit": 3, ...}, ...}: the full view's status bar and the 1.3 stats (the last KEEP_DAYS days)
+USAGE = Path(os.getenv("ULTRON_STATE_DIR", Path.home() / ".ultron")) / "usage.json"
+KEEP_DAYS = 60
 
 
 def usage_today():
@@ -44,8 +46,14 @@ def count_use(tier):
     today = usage_today()
     today[tier] = today.get(tier, 0) + 1
     try:
-        USAGE.parent.mkdir(exist_ok=True)
-        USAGE.write_text(json.dumps({str(date.today()): today}))  # ponytail: today only, no history kept
+        days = json.loads(USAGE.read_text())
+        days = days if isinstance(days, dict) else {}
+    except (OSError, ValueError):
+        days = {}
+    days[str(date.today())] = today
+    try:
+        USAGE.parent.mkdir(parents=True, exist_ok=True)
+        USAGE.write_text(json.dumps(dict(sorted(days.items())[-KEEP_DAYS:])))  # ISO dates sort by time
     except OSError:
         pass
 

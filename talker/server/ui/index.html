@@ -65,6 +65,12 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 .macs{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:5px 10px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:var(--soft);font-size:11.5px}
 .chip em{font-style:normal;color:var(--dim);margin-left:6px}
+/* 1.3 STATS card, 1.4 health dot */
+.stg{display:grid;grid-template-columns:auto 1fr;gap:3px 14px}.stg .empty{grid-column:1/3}
+.stg .k{color:var(--dim);font-size:11px;letter-spacing:.06em;white-space:nowrap}.stg .v{color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stg .v.bad{color:var(--red)}
+.beta{display:flex;gap:11px;align-items:center;margin-top:9px;color:var(--dim);font-size:10.5px;flex-wrap:wrap;letter-spacing:.06em}
+.beta span{display:flex;gap:5px;align-items:center}.beta i{width:7px;height:7px;border-radius:50%;display:inline-block}
+#hp{white-space:nowrap;cursor:default}
 .bottom{position:fixed;left:5vw;right:2vw;bottom:24px;display:flex;align-items:center;gap:22px;font-size:11.5px;color:var(--dim)}
 .micw{display:flex;align-items:center;gap:10px;color:var(--red);font:inherit;background:none;border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:3px 12px 3px 10px;cursor:pointer}.micw:hover{background:rgba(255,255,255,.06)}.micw.off{color:var(--dim)}
 .mic{display:flex;gap:3px;align-items:center;height:18px}
@@ -93,8 +99,9 @@ html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close a
 <div class="card"><h4>APPROVALS <span>every step a unit takes</span></h4><div id="pend"></div><div id="strings"><div class="empty">No actions yet.</div></div>
 <div class="legend"><span><i style="background:#6c6c70"></i>safe, ran by itself</span><span><i style="background:var(--blue)"></i>you approved</span><span><i style="background:#E24B4A"></i>blocked</span></div></div>
 <div class="card"><h4>MAC <span>done on the spot, no unit</span></h4><div class="macs" id="macs"><div class="empty">Nothing yet.</div></div></div>
+<div class="card"><h4>STATS <span>last 7 days</span></h4><div class="stg" id="stats"><div class="empty">Nothing logged yet.</div></div><div class="beta" id="beta"></div></div>
 </div>
-<div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span id="reply"></span><span class="sp"></span><input id="typed" placeholder="Type to Ultron, Enter to send" autocomplete="off" spellcheck="false"><span id="today"></span></div>
+<div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span class="ok" id="hp"><b style="background:#6f6f74"></b><span id="hplbl">health</span></span><span id="reply"></span><span class="sp"></span><input id="typed" placeholder="Type to Ultron, Enter to send" autocomplete="off" spellcheck="false"><span id="today"></span></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
 <script src="orb.js"></script>
 <script>
@@ -297,6 +304,40 @@ async function pollStats() {
   } catch {}
 }
 setInterval(pollStats, 30e3); pollStats(); setInterval(() => { if (mode === "full") { drawMac(); drawApprovals(true); } }, 15e3);
+
+// ---- STATS card (1.3, /api/stats/usage) and the health dot in the status bar (1.4, /api/health) ----
+const pct = x => x == null ? "–" : Math.round(x * 100) + "%", secs = x => x == null ? "–" : (+x).toFixed(1) + " s";
+function drawUsage(s) {
+  const w = s.week, m = w.models || {}, r = w.reply || {};
+  $("stats").innerHTML = !w.requests && !r.turns ? `<div class="empty">Nothing logged this week yet.</div>` : [
+    ["days used", `${w.days_used} of 7`],
+    ["reply", `${secs(r.median)} median · ${secs(r.p90)} p90`],
+    ["local", `${pct(w.local_share)} of ${w.requests} requests`],
+    ["units", `${w.claude_units} Claude · ${m.local | 0} local · ${m.script | 0} script`, false, `haiku ${m.haiku | 0} · sonnet ${m.sonnet | 0} · opus ${m.opus | 0}`],
+    ["unapproved", `${w.unapproved} risky action${w.unapproved === 1 ? "" : "s"}`, w.unapproved > 0],
+  ].map(([k, v, bad, tip]) => `<span class="k">${k}</span><span class="v${bad ? " bad" : ""}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(v)}</span>`).join("");
+  const b = s.beta || { checks: {} };
+  $("beta").innerHTML = `<span>BETA${b.complete ? "" : ` · day ${b.days_of_data | 0} of 14`}</span>` + Object.entries(b.checks).map(([k, c]) =>
+    `<span title="${esc(c.what)}"><i style="background:${c.pass ? "var(--green)" : "#E24B4A"}"></i>${k}</span>`).join("");
+}
+async function pollUsage() {
+  if (mode !== "full" || document.hidden) return;
+  try { const r = await fetch("/api/stats/usage"); if (r.ok) drawUsage(await r.json()); } catch {}
+}
+function drawHealth(h) {
+  const parts = Object.entries(h.parts || {}).filter(([, v]) => v && v.state), name = k => k === "worker" ? "Claude" : k;
+  const bad = parts.filter(([, v]) => !["ok", "idle"].includes(v.state)), cloud = (h.fallback?.last_session || {}).where === "cloud";
+  const down = bad.some(([k, v]) => k === "talker" && !["starting", "restarting"].includes(v.state));
+  $("hp").querySelector("b").style.background = !bad.length ? "var(--green)" : down && !cloud ? "#E24B4A" : "var(--amber)";
+  const items = bad.map(([k, v]) => `${name(k)} ${v.state}`).concat(cloud ? ["talker on cloud"] : []);  // the first one shows, all in the tooltip
+  $("hplbl").textContent = items.length ? items[0] + (items.length > 1 ? ` +${items.length - 1}` : "") : "all parts ok";
+  $("hp").title = parts.map(([k, v]) => `${name(k)}: ${v.state}${v.detail ? ` (${v.detail})` : ""}`).concat(cloud ? [`talker on cloud: ${h.fallback.last_session.why}`] : []).join("\n");
+}
+async function pollHealth() {
+  if (mode !== "full" || document.hidden) return;
+  try { const r = await fetch("/api/health"); if (r.ok) drawHealth(await r.json()); } catch {}  // server gone: the connection dot says so
+}
+setInterval(pollUsage, 60e3); pollUsage(); setInterval(pollHealth, 30e3); pollHealth();
 
 // ---- mic level bars ----
 const bars = []; for (let i = 0; i < 14; i++) bars.push($("mic").appendChild(document.createElement("b")));
