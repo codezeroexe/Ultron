@@ -104,3 +104,26 @@ assert tools._remember_key("quit", "Safari") == "quit Safari"
 assert M.parse_marker("app click Notes|New Note") == ("app", "click Notes|New Note")
 assert M.parse_marker("sendmail me|Hi|Here it is|last") == ("sendmail", "me|Hi|Here it is|last") and M.needs_ask("sendmail", "me|Hi|x")
 print("app control and mail rules ok")
+
+# 0.12 routines: made, listed and changed by voice (routines.py has the scheduler's own checks)
+R = {"every weekday at 8 tell me the weather": "new every weekday at 8 tell me the weather",
+     "when I get home tell me tomorrow's first meeting": "new when I get home tell me tomorrow's first meeting",
+     "Every day at 7, tell me the news.": "new Every day at 7 tell me the news",
+     "tell me the weather every weekday at 8": "new tell me the weather every weekday at 8",
+     "set up a routine every Friday at 5 tell me what I finished this week": "new every Friday at 5 tell me what I finished this week",
+     "list my routines": "list", "what routines do I have": "list", "pause the weather routine": "pause weather",
+     "resume the weather routine": "resume weather", "delete the weather routine": "delete weather", "stop the news routine": "stop news",
+     "give me my briefing": "briefing", "brief me": "briefing", "turn off the morning briefing": "off morning briefing",
+     "turn the digest off": "off digest", "pause the morning briefing": "pause morning briefing",
+     "this is my home wifi": "wifi home", "set the digest times to 9, 1 and 5": "times 9 1 and 5"}
+bad = [f"  {s!r}: got {M.parse_quick(s)}, want ('routine', {v!r})" for s, v in R.items() if M.parse_quick(s) != ("routine", v)]
+# Not routines: a one-off question, or a sentence that only starts like one, still goes where it went before.
+for s, want in {"when is my next meeting": ("calendar", "next"), "what's the news": ("news", ""), "pause the music": ("media", "pause"),
+                "remind me to call Sam at 5": ("remind", "call Sam at 5"), "every time I open Safari it crashes": None,
+                "when I was young I lived in Kochi": None, "on friday tell me the weather": None}.items():
+    if M.parse_quick(s) != want:
+        bad.append(f"  {s!r}: got {M.parse_quick(s)}, want {want}")
+assert M.needs_ask("routine", "delete weather") and not M.needs_ask("routine", "pause weather") and "routine list" in tools.talker_help()
+if bad:
+    raise SystemExit("routine phrase check failed:\n" + "\n".join(bad))
+print(f"routine phrases ok ({len(R)} phrases)")

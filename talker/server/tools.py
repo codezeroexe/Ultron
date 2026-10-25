@@ -590,6 +590,10 @@ TOOLS = [
      lambda v: False, "eta <place>"),
 ]
 
+# ---------- 0.12 routines and briefings (routines.py; it imports this module only inside functions) ----------
+import routines  # noqa: E402
+TOOLS[:0] = routines.TOOLS  # first, so "every day at 7 tell me the news" makes a routine instead of reaching the news tool
+
 
 # Phrase values: a fixed string, a group number (0 = the first group that matched), or a template with {0} / {n}.
 for name, valid, run, phrases, asks, _help in TOOLS:
