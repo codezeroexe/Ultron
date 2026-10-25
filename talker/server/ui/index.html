@@ -88,7 +88,40 @@ html.morphing #morph{display:block}
 html.morphing #big{visibility:hidden}
 html.morphing .top,html.morphing .convo,html.morphing .col,html.morphing .bottom{opacity:var(--ui,0)}
 html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
-</style><script>if(/[?&]shell=mac\b/.test(location.search))document.documentElement.className="shell orb"</script></head><body>
+/* ---- 0.15 notch (?shell=notch): the compact views that come out of the notch. The app's black shape is sized
+   from what the page posts; #notch is the same box, centred at the top. Plain DOM: nothing animates at rest. ---- */
+#notch{display:none;position:fixed;top:0;left:50%;width:var(--w,180px);height:var(--h,32px);transform:translateX(-50%);border-radius:var(--rt,0) var(--rt,0) var(--r,10px) var(--r,10px);font-family:-apple-system,BlinkMacSystemFont,Geist,system-ui,sans-serif;color:#fff;overflow:hidden}
+html.notch.orb #notch{display:block}
+html.notch.orb #big{display:none}
+#notch #big{display:block;position:static;transform:none;width:48px;height:48px;margin:-10px;cursor:pointer}
+.nb{position:absolute;left:18px;right:18px;top:var(--nt,32px);bottom:0;display:flex;align-items:flex-end;justify-content:center;gap:12px;padding-bottom:6px}
+.oslot{width:28px;height:28px;flex:none;display:grid;place-items:center}
+.norb{width:28px;height:28px;border-radius:50%;flex:none;background:radial-gradient(circle,#FCEBEB 0,#F09595 32%,#A32D2D 60%,transparent 70%)}
+.norb.blue{width:26px;height:26px;background:radial-gradient(circle,#E6F5FF 0,#9CC8F0 32%,#1C5E9A 60%,transparent 70%)}
+#ncap{display:none;flex:1;font-size:14px;line-height:1.35;padding-bottom:4px;color:#fff}
+#ncap.unit{color:var(--amber)}
+#nlvl{display:none;position:absolute;right:18px;bottom:13px;gap:3px;align-items:center;height:14px}
+#nlvl b{width:3px;height:30%;background:var(--red);border-radius:2px}
+#nask{display:none;position:absolute;left:18px;right:18px;top:calc(var(--nt,32px) + 10px);flex-direction:column;gap:8px}
+.nq{display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.35}
+#ndt{font-size:11.5px;color:#9E9C94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
+.nbtn{display:flex;gap:6px;justify-content:flex-end}
+.nbtn button{font:inherit;font-size:12px;color:#E8E6DF;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:8px;min-height:28px;padding:0 10px;cursor:pointer}
+.nbtn button.yes{background:#9CC8F0;color:#0B1724;border-color:#9CC8F0;font-weight:600}
+.nbtn button:disabled{opacity:.4;cursor:default}
+#ndot{display:none;position:absolute;right:var(--dr,7px);top:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:var(--amber)}
+#notch[data-v=ask]{box-shadow:inset 0 -2px 0 rgba(156,200,240,.7)}
+#notch[data-v=ask] #nask{display:flex}
+#notch[data-v=ask] .nb,#notch[data-v=rest] .nb,#notch[data-v=dot] .nb{display:none}
+#notch[data-v=dot] #ndot{display:block}
+#notch[data-v=speak] .nb{justify-content:flex-start;padding-bottom:12px}
+#notch[data-v=speak] #ncap{display:block}
+#notch[data-v=listen] #nlvl{display:flex}
+/* the full view grown from the notch: the same layout, starting below the notch, on the black shape (Esc folds it back) */
+html.notch:not(.orb) .top{top:calc(20px + var(--nh,32px));left:2.4vw}
+html.notch:not(.orb) .col{top:calc(64px + var(--nh,32px))}
+/* ---- end 0.15 notch ---- */
+</style><script>if(/[?&]shell=(mac|notch)\b/.test(location.search))document.documentElement.className="shell orb"+(/shell=notch\b/.test(location.search)?" notch":"")</script></head><body>
 <div class="bg" id="bg"></div><div class="vig"></div>
 <div class="top"><span class="brand" id="brand">ULTRON</span><span class="pill"><b></b><span id="hd">asleep</span></span><span class="mood" id="mood">calm</span><span class="sp"></span>
 <span class="keys"><span><kbd>⌥ Space</kbd> mute / unmute</span><span><kbd>⌥ ⇧ Space</kbd> back to orb</span><span><kbd>esc</kbd> orb, again to hide</span></span><span class="clock" id="clock"></span></div>
@@ -103,6 +136,12 @@ html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close a
 </div>
 <div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span class="ok" id="hp"><b style="background:#6f6f74"></b><span id="hplbl">health</span></span><span id="reply"></span><span class="sp"></span><input id="typed" placeholder="Type to Ultron, Enter to send" autocomplete="off" spellcheck="false"><span id="today"></span></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
+<!-- 0.15 notch: the compact views (only shown with ?shell=notch) -->
+<div id="notch" data-v="rest"><div class="nb"><span class="oslot" id="nslot"><i class="norb" id="norb"></i></span><span id="ncap"></span></div>
+<span id="nlvl" role="img" aria-label="your mic level"><b></b><b></b><b></b><b></b><b></b></span>
+<div id="nask"><div class="nq"><i class="norb blue"></i><span id="nwhat"></span></div><div id="ndt"></div>
+<div class="nbtn" id="nbtn"><button data-a="deny">No</button><button data-a="always" id="nalways">Always</button><button data-a="once" class="yes">Yes</button></div></div>
+<i id="ndot"></i></div>
 <script src="orb.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -458,12 +497,86 @@ async function wake() {
     if (conn !== c) return;
     if (mode === "full") { const ml = muted ? 0 : level(micAn, micBuf);
       bars.forEach(b => b.style.height = Math.min(100, 12 + ml * 900 * (0.5 + Math.random())) + "%"); }
+    else if (NOTCH && notchV === "listen") notchLevel(muted ? 0 : level(micAn, micBuf));  // 0.15: the notch's mic bars
     const bl = botAn ? level(botAn, botBuf) : 0, talking = caps.tick(bl, clk());
     if (talking !== (state === "speak") && dc && dc.readyState === "open") setState(talking ? "speak" : "listen");
     orb.ext = bl * 4;
     requestAnimationFrame(meter);
   })();
 }
+// ---- 0.15 notch (?shell=notch) ----
+// The compact views that come out of the notch: summoned (a small orb under it), listening (mic level on the right),
+// speaking (the caption word by word, orb at the left), needs you (blue edge, No / Always / Yes) and, at rest with a
+// unit or timer going, an amber dot beside it. The app animates its black shape to the size posted here
+// ({type: "notch"}); this only redraws when the state changes, and the bars move only while listening.
+const NOTCH = document.documentElement.classList.contains("notch");
+let notchGeo = { w: 180, h: 32, real: true }, notchV = "", notchLast = "", timers = 0;
+function notchView() {
+  if (pending.size) return "ask";
+  const t = turns[turns.length - 1];
+  if (state === "speak" && t && (t.who === "ultron" || t.who === "unit") && t.text) return "speak";
+  if (hidden) return Object.values(tasks).some(x => x.status === "running") || timers > 0 ? "dot" : "rest";
+  return !muted && connected ? "listen" : "summoned";
+}
+// The caption shows the newest words: about two lines' worth, cut at a word.
+const notchTail = s => { s = fmt(s).replace(/<[^>]+>/g, ""); if (s.length <= 110) return s; const c = s.slice(-110); return "…" + c.slice(c.indexOf(" ") + 1); };
+function notchDraw() {
+  const v = notchView(), el = $("notch"), g = notchGeo, top = g.real ? g.h : 0, big = $("big"), slot = $("nslot");
+  notchV = v; el.dataset.v = v;
+  // The living orb only while summoned and compact; otherwise a still one (nothing draws while hidden).
+  const live = !hidden && mode === "orb" && (v === "summoned" || v === "listen" || v === "speak");
+  if (live && big.parentNode !== slot) slot.prepend(big);
+  else if (!live && big.parentNode === slot) document.body.insertBefore(big, $("morph"));
+  $("norb").style.display = live ? "none" : "";
+  let w = g.w, h = g.h, r = 10, click = true, show = true;
+  const css = (k, x) => el.style.setProperty(k, x);
+  css("--nt", top + "px");
+  if (v === "rest") { click = show = false; }
+  else if (v === "dot") { click = false; w = g.real ? g.w + 44 : 28; h = g.real ? g.h : 18; r = g.real ? 10 : 9; css("--dr", g.real ? "7px" : "10px"); }
+  else if (v === "summoned" || v === "listen") { w = g.real ? (v === "listen" ? g.w + 120 : g.w) : (v === "listen" ? 220 : 64); h = top + 36; r = g.real ? 22 : 18; }
+  else if (v === "speak") {
+    const t = turns[turns.length - 1];
+    $("ncap").textContent = notchTail(t.text); $("ncap").classList.toggle("unit", t.who === "unit");
+    w = Math.min(560, Math.max(420, g.w + 240)); css("--w", w + "px");
+    h = top + Math.max(54, $("ncap").offsetHeight + 32); r = 26;
+  } else if (v === "ask") {
+    const p = [...pending.values()][0], ask = $("nask");
+    if (ask.dataset.id !== p.id) {
+      ask.dataset.id = p.id;
+      $("nwhat").textContent = `${p.unit} wants to ${p.what.charAt(0).toLowerCase()}${p.what.slice(1)}`.replace(/[.\s]*$/, ".");
+      $("ndt").textContent = p.detail; $("ndt").title = p.detail;
+      $("nalways").style.display = p.can_remember ? "" : "none";  // sending messages and mail is never Always
+      ask.querySelectorAll("button").forEach(b => b.disabled = false);
+    }
+    w = Math.max(400, g.w + 220); css("--w", w + "px");
+    h = top + 10 + ask.offsetHeight + 14; r = 26;
+  }
+  w = Math.round(w); h = Math.round(h);
+  css("--w", w + "px"); css("--h", h + "px"); css("--r", r + "px"); css("--rt", g.real ? "0px" : r + "px");
+  const m = { type: "notch", w, h, r, click, show }, j = JSON.stringify(m);
+  if (j !== notchLast) { notchLast = j; post(m); }
+}
+let lvlAt = 0;
+function notchLevel(ml) {  // about 30 updates a second is plenty for five bars
+  const t = performance.now(); if (t - lvlAt < 33) return; lvlAt = t;
+  $("nlvl").querySelectorAll("b").forEach(b => b.style.height = Math.min(100, 20 + ml * 900 * (0.5 + Math.random())) + "%");
+}
+if (NOTCH) {
+  const r0 = report, d0 = drawConvo, m0 = onMessage, v0 = window.ultron.setVisible;
+  report = function () { r0(); notchDraw(); };      // state, mic, mode and units
+  drawConvo = function () { d0(); notchDraw(); };   // every caption word
+  onMessage = function (m) {                        // {type: "timers", count}: Ultron's own timers, for the dot
+    if (m.label === "rtvi-ai" && m.type === "server-message" && m.data?.type === "timers") { timers = +m.data.count || 0; notchDraw(); }
+    m0(m);
+  };
+  window.ultron.setVisible = v => { v0(v); notchDraw(); };
+  // From the app: the notch's size in points (real: false on a screen without one, which gets the pill).
+  window.ultron.notch = g => { notchGeo = { w: +g.w || 180, h: +g.h || 32, real: g.real !== false }; document.documentElement.style.setProperty("--nh", notchGeo.h + "px"); notchLast = ""; notchDraw(); };
+  $("nbtn").addEventListener("click", e => { const b = e.target.closest("button"), id = $("nask").dataset.id; if (!b || !id) return;
+    $("nbtn").querySelectorAll("button").forEach(x => x.disabled = true); decide(id, b.dataset.a); });
+  notchDraw();
+}
+// ---- end 0.15 notch ----
 if (SHELL) { fit(); start(); } else $("wake").onclick = start;
 // ---- personality (0.7.4): look, colours and name; the server switches manner and voice ----
 function setPersonality(p, entrance) {

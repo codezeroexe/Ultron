@@ -35,6 +35,13 @@ final class ClickView: NSView {
 
 final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
     static let page = URL(string: "http://localhost:7860/ui/?shell=mac")!
+    // ---- 0.15 notch ----
+    /// Set while Ultron lives in the notch (Notch.swift): the same web view sits in the notch's panel instead.
+    private(set) var notch: NotchController?
+    private var pageURL: URL { notch == nil ? Self.page : URL(string: "http://localhost:7860/ui/?shell=notch")! }
+    /// The panel that takes Esc: the notch's in the notch, else the orb's.
+    private var keyPanel: OrbPanel { notch?.panel ?? panel }
+    // ---- end 0.15 notch ----
     static let orbSize = NSSize(width: 120, height: 120)
     static let margin: CGFloat = 16
 
@@ -68,14 +75,14 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         didSet { UserDefaults.standard.set(atTop, forKey: "orbAtTop"); if !full && morph == nil { settle(orbFrame()) } }
     }
 
-    var visible: Bool { panel.isVisible }
+    var visible: Bool { notch?.summoned ?? panel.isVisible }  // 0.15: the notch panel never leaves the screen
     var isFull: Bool { full }
 
     override init() {
         let cfg = WKWebViewConfiguration()
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.inactiveSchedulingPolicy = .none  // keep JS/audio/WebRTC alive while hidden
-        web = WKWebView(frame: .zero, configuration: cfg)
+        web = FirstClickWebView(frame: .zero, configuration: cfg)  // 0.15: the notch's buttons work on the first click
         web.setValue(false, forKey: "drawsBackground")
 
         panel = OrbPanel(contentRect: NSRect(origin: .zero, size: Self.orbSize),
@@ -168,7 +175,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private var escTimer: Timer?
     private func escape() {
         if full {
-            panel.escArmed = true
+            keyPanel.escArmed = true
             setMode(full: false)
             escTimer?.invalidate()
             escTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.disarmEsc() }
@@ -180,20 +187,47 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private func disarmEsc() {
         escTimer?.invalidate()
         escTimer = nil
-        panel.escArmed = false
-        if !full && panel.isKeyWindow { panel.resignKey() }  // the orb never keeps focus
+        keyPanel.escArmed = false
+        if !full && keyPanel.isKeyWindow { keyPanel.resignKey() }  // the orb never keeps focus
     }
 
     // Full view lost focus (clicked elsewhere, another app): back to the orb.
     func windowDidResignKey(_ n: Notification) {
-        panel.escArmed = false
+        keyPanel.escArmed = false
         if full { setMode(full: false) }
     }
 
-    func load() { web.load(URLRequest(url: Self.page)) }
+    func load() { web.load(URLRequest(url: pageURL)) }
 
-    func show() { js("ultron.setVisible(true)"); panel.orderFrontRegardless() }
-    func hide() { disarmEsc(); setMode(full: false); panel.orderOut(nil); js("ultron.setVisible(false)") }  // hidden orb draws nothing
+    func show() { js("ultron.setVisible(true)"); if let n = notch { n.summoned = true } else { panel.orderFrontRegardless() } }
+    func hide() { disarmEsc(); setMode(full: false); panel.orderOut(nil); notch?.summoned = false; js("ultron.setVisible(false)") }  // hidden orb draws nothing
+
+    // ---- 0.15 notch ----
+    /// Menu "Where Ultron lives": move the one web view between the corner orb and the notch, and reload the page
+    /// in the matching shell (the reload re-applies mic and visibility in didFinish).
+    func live(inNotch on: Bool) {
+        guard on != (notch != nil) else { return }
+        let wasVisible = visible
+        hide()
+        if on {
+            let n = NotchController(web: web)  // takes the web view
+            n.onEscape = { [weak self] in self?.escape() }
+            n.onResignKey = { [weak self] in
+                guard let self else { return }
+                self.keyPanel.escArmed = false
+                if self.full { self.setMode(full: false) }
+            }
+            notch = n
+        } else {
+            notch?.close()
+            notch = nil
+            container.addSubview(web, positioned: .below, relativeTo: drag)
+            settle(orbFrame())
+        }
+        load()
+        if wasVisible { show() }
+    }
+    // ---- end 0.15 notch ----
 
     /// Steady state: the panel at `frame`, every layer filling it.
     private func settle(_ frame: NSRect) {
@@ -213,6 +247,12 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     /// per display frame). The page stays at full-screen size during the morph (never resized frame by frame,
     /// which looked choppy) and draws the orb moving and gaining detail inside the same moving glass shape.
     func setMode(full f: Bool) {
+        if let n = notch {  // 0.15: the notch grows into the full view itself
+            guard f != full else { return }
+            full = f
+            n.setFull(f)
+            return
+        }
         guard f != full || !panel.isVisible else { return }
         full = f
         panel.full = f
@@ -316,7 +356,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     // Page just (re)loaded: it starts in orb mode with the mic off, so re-apply ours.
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         if full { js("ultron.setMode('full')") }
-        js("ultron.setVisible(\(panel.isVisible))")
+        js("ultron.setVisible(\(visible))")
+        notch?.pageLoaded()  // 0.15: the notch size, so the page can lay itself out
         page.mic = false
         onState?()
     }
@@ -335,7 +376,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                              running: msg["running"] as? Int ?? 0, awaiting: msg["awaiting"] as? Int ?? 0,
                              connected: msg["connected"] as? Bool ?? false)
             onState?()
-        case "caption", "approval", "approval_done": onBubble?(msg)
+        case "caption", "approval", "approval_done": if notch == nil || type == "approval_done" { onBubble?(msg) }  // 0.15: the notch shows its own
+        case "notch": notch?.want(msg)  // 0.15: the page's compact view changed size
         case "listen":
             listenMode = msg["mode"] as? String ?? listenMode
         case "personality":
