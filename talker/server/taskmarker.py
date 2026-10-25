@@ -29,6 +29,9 @@ CLAIM = re.compile(r"\b(send(ing)?( out)? (a|the|another|my|some|two|three) (uni
                    r"(a|one|two|three) units? (are |is )?out|units? (are |is )?out|dispatch\w*|"
                    r"deploy\w*|delegat\w*|on it|give it a (moment|second|minute)|"
                    r"i'?ll (check|look|find|get|see)|checking|looking into)\b", re.I)
+# Quitting or closing an app is a unit's job, but talkers write a Mac marker for it anyway ("Quit Safari." gave
+# [mac: open Safari] on every model in the 0.7.3 benchmark). Such a marker starts a task with the user's words instead.
+QUIT = re.compile(r"\b(quit|close|kill|exit|force[- ]quit)\b", re.I)
 # Whole-utterance phrases that put Ultron to sleep: the mic mutes until the user wakes it (space or a click).
 # Whole utterance only, so "how do I stop a process" is still a normal question.
 SLEEP = re.compile(r"^\W*(ok(ay)?\W+|alright\W+)?((hey\W+)?ultron\W+)?(please\W+)?("
@@ -235,6 +238,11 @@ class TaskMarker(FrameProcessor):
             elif kind == "mac":
                 self.tasked = True  # counts for the claim guard: no Claude task for this
                 cmd = mac_actions.parse_marker(value)
+                said = last_user_words(self.context.get_messages()) if self.context else ""
+                if (not cmd or cmd[0] == "open") and QUIT.search(said):
+                    logger.warning(f"[mac: {value}] for {said!r}: quitting is a unit's job, sending one")
+                    await self._handle([("task", said.strip())])
+                    continue
                 if not cmd:
                     logger.warning(f"Unknown [mac: {value}] marker ignored")
                     mac_actions._log("unknown", value, "rejected")
@@ -522,6 +530,14 @@ if __name__ == "__main__":  # self-check for the marker filter
         assert [fr.text for fr in spoken if isinstance(fr, TTSSpeakFrame)] == ["[quick] brightness down.", "[quick] open Safari."]
         assert not any("[mac" in getattr(fr, "text", "") for fr in spoken)  # markers never reach speech
         assert tm.runner.started and "too bright" in tm.runner.started[0]  # only the unmarked claim started a task (4th reply)
+        # "Quit Safari." with an open (or unknown) Mac marker: a unit goes, nothing is opened.
+        for said, reply in [("Quit Safari.", "[quick] Closing. [mac: open Safari]"), ("close Notes", "[quick] On it. [mac: quit Notes]")]:
+            Ctx.get_messages = lambda self, said=said: [{"role": "user", "content": said}]
+            tm.runner.started, n = [], len(calls)
+            await tm.process_frame(LLMTextFrame(reply), FrameDirection.DOWNSTREAM)
+            await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+            assert tm.runner.started == [said] and len(calls) == n, (said, tm.runner.started, calls[n:])
+        Ctx.get_messages = lambda self: [{"role": "user", "content": "it's too bright in here"}]
         cw, out = ControlWords(), []
         async def cpush(frame, direction=None): out.append(frame)
         cw.push_frame = cpush

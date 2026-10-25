@@ -36,6 +36,7 @@ from pipecat.processors.aggregators.openai_llm_context import OpenAILLMContext
 from pipecat.services.openai.llm import OpenAILLMService
 
 from pipecat.services.whisper.stt import WhisperSTTServiceMLX, MLXModel
+from parakeet_stt import ParakeetSTTServiceMLX
 from pipecat.transports.base_transport import TransportParams
 from pipecat.processors.frameworks.rtvi import RTVIConfig, RTVIObserver, RTVIProcessor
 from pipecat.transports.network.small_webrtc import SmallWebRTCTransport
@@ -61,6 +62,7 @@ SYSTEM_INSTRUCTION = (Path(__file__).parent.parent / "persona.md").read_text()
 TTS_MODEL = os.getenv("ULTRON_TTS", "mlx-community/Kokoro-82M-bf16")  # v1d + mood tags; Qwen3 clone was too slow on the Air (choppy)
 VOICE = os.getenv("ULTRON_VOICE", "am_michael,am_onyx")  # Kokoro only
 STT_MODEL = os.getenv("ULTRON_STT", "mlx-community/whisper-small-mlx")  # 0.24 s/turn vs 1.0 s for large-v3-turbo, same accuracy in tests
+PARAKEET = "parakeet" in STT_MODEL.lower()  # 0.7.3 candidate: ULTRON_STT=mlx-community/parakeet-tdt-0.6b-v3
 VAD_STOP = 0.2  # silence before VAD calls the end of speech
 LLM_URL = os.getenv("ULTRON_LLM_URL", "http://127.0.0.1:8080/v1")  # llama-server started by run.sh
 
@@ -160,7 +162,7 @@ async def run_bot(webrtc_connection):
         ),
     )
 
-    stt = WhisperSTTServiceMLX(model=STT_MODEL)
+    stt = ParakeetSTTServiceMLX(model=STT_MODEL) if PARAKEET else WhisperSTTServiceMLX(model=STT_MODEL)
 
     tts = TTSMLXIsolated(model=TTS_MODEL, voice=VOICE, sample_rate=24000)
     # tts = TTSMLXIsolated(model="Marvis-AI/marvis-tts-250m-v0.1", voice=None)
@@ -379,9 +381,14 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    # Load Whisper once per server, not on the first sentence of each session (first turn took ~4 s).
-    import mlx_whisper, numpy as np
+    # Load speech-to-text once per server, not on the first sentence of each session (first turn took ~4 s).
+    import numpy as np
 
-    mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=STT_MODEL)
+    if PARAKEET:
+        import parakeet_stt
+        parakeet_stt.transcribe(STT_MODEL, np.zeros(16000, dtype=np.float32))
+    else:
+        import mlx_whisper
+        mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=STT_MODEL)
     # A connected page would hold a graceful shutdown open forever; 2 s is enough to finish in-flight requests.
     uvicorn.run(app, host=args.host, port=args.port, timeout_graceful_shutdown=2)

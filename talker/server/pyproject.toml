@@ -12,6 +12,7 @@ dependencies = [
     "opencv-python",
     "mlx-lm",
     "mlx-audio",
+    "parakeet-mlx",
     "pipecat-ai[openai,deepgram,rime,silero,mlx-whisper]>=0.0.81",
     "pipecat-ai-small-webrtc-prebuilt",
     "aiortc",

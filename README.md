@@ -127,7 +127,7 @@ For the curious, here's what each part runs on.
 | Part | What it does | Built with |
 |---|---|---|
 | Ears | Hears speech, decides when you've finished talking | [Silero VAD](https://github.com/snakers4/silero-vad), [Smart Turn v2](https://github.com/pipecat-ai/smart-turn), [Whisper](https://github.com/openai/whisper) (small, on [MLX](https://github.com/ml-explore/mlx)) |
-| Mind | Holds the conversation, in character | Gemma 4 E4B on [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` |
+| Mind | Holds the conversation, in character | Gemma 4 E2B on [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` |
 | Voice | Speaks the reply; a radio-filtered second voice for units | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (82M) on MLX |
 | Wiring | Streams audio in and out in real time | [Pipecat](https://github.com/pipecat-ai/pipecat), WebRTC, FastAPI |
 | Units | Do the actual work, in the background | [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude -p`): Haiku for units, Sonnet for squads, Opus for the Legion |
@@ -150,7 +150,7 @@ docs/     images for this page
 This is a personal project in alpha, so setup is hands-on. You'll need:
 
 - A Mac with Apple silicon (M1 or later)
-- [`llama-server`](https://github.com/ggml-org/llama.cpp) with a Gemma 4 E4B model file
+- [`llama-server`](https://github.com/ggml-org/llama.cpp) with a Gemma 4 E2B model file (`talker/download_models.sh E2B`)
 - Python with [uv](https://github.com/astral-sh/uv)
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code), signed in, for the units
 - Xcode Command Line Tools, to build the orb app
