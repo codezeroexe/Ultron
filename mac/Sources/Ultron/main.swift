@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         bubble.onAnswer = { [orb] id, a in orb.answer(id, a) }
         orb.onBubble = { [bubble] m in bubble.handle(m) }
-        orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone(); self?.updateGlow() }
+        orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone(); self?.updateGlow(); self?.bubble.setAccent(self?.orb.accent) }
         backend.onChange = { [weak self] in self?.refreshIcon() }
         backend.onReady = { [orb, locator, apps] in orb.load(); locator.resend(); apps.backendReady() }
         locator.log = { [backend] s in backend.note(s) }

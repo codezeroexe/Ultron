@@ -94,6 +94,12 @@ final class BubbleController: NSObject {
 
     // MARK: messages from the page
 
+    /// The personality's colour as a thin rim, like the orb's pill.
+    func setAccent(_ c: NSColor?) {
+        dimView.layer?.borderWidth = c == nil ? 0 : 1
+        dimView.layer?.borderColor = c?.withAlphaComponent(0.4).cgColor
+    }
+
     func handle(_ msg: [String: Any]) {
         switch msg["type"] as? String {
         case "caption":
@@ -317,7 +323,7 @@ final class BubbleController: NSObject {
         gen += 1
         let g = gen
         guard panel.isVisible else { return }
-        NSAnimationContext.runAnimationGroup({ c in c.duration = 0.25; panel.animator().alphaValue = 0 }) { [weak self] in
+        NSAnimationContext.runAnimationGroup({ c in c.duration = Motion.fast; c.timingFunction = Motion.fade; panel.animator().alphaValue = 0 }) { [weak self] in
             guard let self, self.gen == g else { return }
             self.panel.orderOut(nil); self.panel.alphaValue = 1
         }
@@ -344,14 +350,14 @@ final class BubbleController: NSObject {
             panel.setFrame(top ? f.offsetBy(dx: 0, dy: 10) : f.offsetBy(dx: 10, dy: 0), display: true)
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { c in
-                c.duration = 0.25
-                c.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+                c.duration = Motion.standard
+                c.timingFunction = Motion.glass
                 panel.animator().alphaValue = 1
                 panel.animator().setFrame(f, display: true)
             }
         } else {
             if panel.frame != f { panel.setFrame(f, display: true); panel.invalidateShadow() }
-            if panel.alphaValue < 1 { NSAnimationContext.runAnimationGroup { c in c.duration = 0.15; panel.animator().alphaValue = 1 } }
+            if panel.alphaValue < 1 { NSAnimationContext.runAnimationGroup { c in c.duration = Motion.fast; c.timingFunction = Motion.fade; panel.animator().alphaValue = 1 } }
         }
     }
 }

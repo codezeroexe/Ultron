@@ -620,6 +620,15 @@ async def privacy_delete(request: Request):
     return {"ok": True, "said": await asyncio.to_thread(privacy.say_delete)}
 # ---- end 0.14 power ----
 
+# ---- orb UI: tap the orb while Ultron speaks to stop him ----
+@app.post("/api/interrupt", include_in_schema=False)
+async def interrupt(request: Request):
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    live = [m for m in SESSIONS if m.queue]
+    return {"ok": bool(live) and await live[-1].interrupt()}
+# ---- end orb UI ----
+
 
 @app.post("/api/say", include_in_schema=False)
 async def say(d: dict):

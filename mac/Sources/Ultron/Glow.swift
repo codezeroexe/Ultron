@@ -24,11 +24,12 @@ final class EdgeGlow {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = ring.presentation()?.opacity ?? ring.opacity
         fade.toValue = want ? 1 : 0
-        fade.duration = want ? 0.25 : 0.4
+        fade.duration = Motion.standard
+        fade.timingFunction = Motion.fade
         ring.opacity = want ? 1 : 0
         ring.add(fade, forKey: "fade")
         if !want {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard + 0.05) { [weak self] in
                 if self?.on == false { self?.panel?.orderOut(nil) }  // gone: the window server has nothing to composite
             }
         }

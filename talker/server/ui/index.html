@@ -4,7 +4,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#E8E6DF;--dim:#888780;--soft:#B4B2A9;--red:#F7C1C1;--amber:#FAC775;--green:#97C459;--blue:#9CC8F0}
+:root{--ink:#E8E6DF;--dim:#888780;--soft:#B4B2A9;--red:#F7C1C1;--amber:#FAC775;--green:#97C459;--blue:#9CC8F0;
+  /* motion system, shared with the app (mac/Sources/Ultron/Motion.swift): three durations, two curves */
+  --fast:.18s;--std:.32s;--large:.46s;--glass:cubic-bezier(.32,.72,0,1);--fade:cubic-bezier(.4,0,.2,1)}
 html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"Geist Mono",ui-monospace,monospace;overflow:hidden}
 .bg{position:fixed;inset:-6%;background:#141413 url(/api/wallpaper) center/cover;filter:blur(38px) brightness(.42) saturate(1.2)}
 .vig{position:fixed;inset:0;background:radial-gradient(ellipse at 42% 45%,rgba(0,0,0,0) 30%,rgba(0,0,0,.55) 100%)}
@@ -19,20 +21,39 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 .keys{color:var(--dim);font-size:11.5px;display:flex;gap:14px;white-space:nowrap}
 .keys kbd{font-family:inherit;border:1px solid rgba(255,255,255,.18);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--soft)}
 .clock{color:var(--soft);white-space:nowrap}
-.convo{position:fixed;left:5vw;width:min(740px,56vw);bottom:80px;font-size:14px}
-.turn{display:flex;gap:14px;padding:5px 0;opacity:.45}.turn.now{opacity:1}
+.convo{position:fixed;left:5vw;width:min(740px,56vw);bottom:132px;font-size:14px}
+.turn{display:flex;gap:14px;padding:5px 0;opacity:.45;animation:rise var(--std) var(--glass)}.turn.now{opacity:1}
+/* a transcript: your lines on the right, Ultron's on the left; unit reports as compact rows that open */
+.turn.you{flex-direction:row-reverse;text-align:right}.turn.you .who{text-align:right}
+.turn.you .what{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);padding:6px 12px;border-radius:14px 14px 4px 14px}
+.turn.unit .what{cursor:pointer}.turn.unit .what .more{color:var(--dim);margin-left:6px}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+.inbar{position:fixed;left:5vw;width:min(740px,56vw);bottom:70px;display:flex;flex-direction:column;gap:8px}
+#sugg{display:flex;gap:8px;flex-wrap:wrap;min-height:0}
+#sugg button{font:inherit;font-size:11.5px;color:var(--soft);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:4px 11px;cursor:pointer;animation:rise var(--std) var(--glass)}
+#sugg button:hover{background:rgba(255,255,255,.12)}
+.more>summary{list-style:none;cursor:pointer;font-size:11px;letter-spacing:.2em;font-weight:500;color:var(--dim)}.more>summary::-webkit-details-marker{display:none}
+.more>summary::after{content:' +';color:var(--soft)}.more[open]>summary::after{content:' −'}.more[open]>summary{margin-bottom:10px}
+.more .sub{margin-top:14px}.more .sub:first-of-type{margin-top:0}
+#apcard{display:none;border-color:rgba(156,200,240,.45)}#apcard.on{display:block;animation:rise var(--std) var(--glass)}
+.pend:focus{outline:1px solid var(--blue);outline-offset:2px}
+/* a unit that's finished flies back into the orb */
+.unit.home{animation:home var(--large) var(--glass) forwards}
+@keyframes home{to{transform:translate(-30vw,8vh) scale(.12);opacity:0}}
+/* depth: black at the top fading into the glass, cards on a lighter layer */
+html.shell:not(.orb) body{background:linear-gradient(to bottom,rgba(0,0,0,.55),rgba(0,0,0,0) 45%)}
 .who{width:62px;flex:none;color:var(--dim);font-size:11px;letter-spacing:.14em;padding-top:4px}
 .turn.ultron .what{font-weight:300;font-size:clamp(16px,1.5vw,21px);line-height:1.4;color:var(--ink)}
 .turn.you .what{font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:var(--soft)}
 .turn.unit .what{color:var(--amber);font-size:13px;letter-spacing:.06em}
 .turn.ignored{opacity:.28}.turn.ignored .what{font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:var(--dim);font-style:italic}
-#typed{flex:0 1 360px;font:inherit;font-size:12.5px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:5px 14px;outline:none}
+#typed{width:100%;box-sizing:border-box;padding:9px 16px !important;font-size:13.5px !important;font:inherit;font-size:12.5px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:5px 14px;outline:none}
 #typed:focus{border-color:var(--red)}#typed::placeholder{color:var(--dim)}
 .caret{display:inline-block;width:8px;height:1.1em;background:var(--red);vertical-align:-3px;margin-left:3px;animation:bl 1s steps(2) infinite}
 @keyframes bl{50%{opacity:0}}
 .col{position:fixed;top:64px;bottom:60px;right:2vw;width:min(420px,29vw);display:flex;flex-direction:column;gap:12px;overflow-y:auto;scrollbar-width:none}
 .col::-webkit-scrollbar{display:none}
-.card{flex:none;border-radius:14px;padding:14px 16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12.5px;line-height:1.5}
+.card{flex:none;border-radius:14px;padding:14px 16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 28px rgba(0,0,0,.25);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12.5px;line-height:1.5}
 .card h4{margin:0 0 10px;font-size:11px;letter-spacing:.2em;font-weight:500;color:var(--dim);display:flex;justify-content:space-between}
 .card h4 span{letter-spacing:.04em;color:var(--soft)}
 .empty{color:var(--dim)}
@@ -81,12 +102,12 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 /* shell mode (?shell=mac): transparent over the app's glass; orb mode = orb only, filling the window */
 html.shell,html.shell body{background:transparent}
 html.shell .bg,html.shell #wake,html.shell .vig{display:none}
-html.orb .top,html.orb .convo,html.orb .col,html.orb .bottom,html.orb .vig{display:none}
+html.orb .top,html.orb .convo,html.orb .col,html.orb .bottom,html.orb .vig,html.orb .inbar{display:none}
 html.orb #big{left:50%;top:50%;height:100vmin}
 #morph{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}
 html.morphing #morph{display:block}
 html.morphing #big{visibility:hidden}
-html.morphing .top,html.morphing .convo,html.morphing .col,html.morphing .bottom{opacity:var(--ui,0)}
+html.morphing .top,html.morphing .convo,html.morphing .col,html.morphing .bottom,html.morphing .inbar{opacity:var(--ui,0)}
 html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close and power buttons */
 </style><script>if(/[?&]shell=mac\b/.test(location.search))document.documentElement.className="shell orb"</script></head><body>
 <div class="bg" id="bg"></div><div class="vig"></div>
@@ -94,14 +115,18 @@ html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close a
 <span class="keys"><span><kbd>⌥ Space</kbd> mute / unmute</span><span><kbd>⌥ ⇧ Space</kbd> back to orb</span><span><kbd>esc</kbd> orb, again to hide</span></span><span class="clock" id="clock"></span></div>
 <canvas id="big" width="900" height="900"></canvas><canvas id="morph"></canvas>
 <div class="convo" id="convo"></div>
+<div class="inbar"><div id="sugg"></div><input id="typed" placeholder="Type, or hold ⌥ Space · ↑ for your last one" autocomplete="off" spellcheck="false"></div>
 <div class="col">
+<div class="card" id="apcard"><h4>NEEDS YOU <span>Tab to pick · Y or N</span></h4><div id="pend"></div></div>
 <div class="card"><h4>LEGION <span id="ucount">none out</span></h4><div id="tasks"><div class="empty">No units out.</div></div></div>
-<div class="card"><h4>APPROVALS <span>every step a unit takes</span></h4><div id="pend"></div><div id="strings"><div class="empty">No actions yet.</div></div>
+<details class="card more"><summary>MORE</summary>
+<div class="sub"><h4>APPROVALS <span>every step a unit takes</span></h4><div id="strings"><div class="empty">No actions yet.</div></div>
 <div class="legend"><span><i style="background:#6c6c70"></i>safe, ran by itself</span><span><i style="background:var(--blue)"></i>you approved</span><span><i style="background:#E24B4A"></i>blocked</span></div></div>
-<div class="card"><h4>MAC <span>done on the spot, no unit</span></h4><div class="macs" id="macs"><div class="empty">Nothing yet.</div></div></div>
-<div class="card"><h4>STATS <span>last 7 days</span></h4><div class="stg" id="stats"><div class="empty">Nothing logged yet.</div></div><div class="beta" id="beta"></div></div>
+<div class="sub"><h4>MAC <span>done on the spot, no unit</span></h4><div class="macs" id="macs"><div class="empty">Nothing yet.</div></div></div>
+<div class="sub"><h4>STATS <span>last 7 days</span></h4><div class="stg" id="stats"><div class="empty">Nothing logged yet.</div></div><div class="beta" id="beta"></div></div>
+</details>
 </div>
-<div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span class="ok" id="hp"><b style="background:#6f6f74"></b><span id="hplbl">health</span></span><span id="reply"></span><span class="sp"></span><input id="typed" placeholder="Type to Ultron, Enter to send" autocomplete="off" spellcheck="false"><span id="today"></span></div>
+<div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span class="ok" id="hp"><b style="background:#6f6f74"></b><span id="hplbl">health</span></span><span id="reply"></span><span class="sp"></span><span id="today"></span></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
 <script src="orb.js"></script>
 <script>
@@ -223,7 +248,8 @@ const tasks = {};
 function drawTasks() {
   syncUnits();
   const asking = new Set([...pending.values()].map(p => p.unit));
-  const ids = Object.keys(tasks).sort((a, b) => b - a).slice(0, 5), out = Object.values(tasks).filter(t => t.status === "running" || t.status === "needs").length;
+  const gone = t => (t.status === "done" || t.status === "failed") && Date.now() - t.changed > 8500;  // already flown home
+  const ids = Object.keys(tasks).filter(id => !gone(tasks[id])).sort((a, b) => b - a).slice(0, 5), out = Object.values(tasks).filter(t => t.status === "running" || t.status === "needs").length;
   $("ucount").textContent = out ? `${out} unit${out > 1 ? "s" : ""} out` : "none out";
   $("tasks").innerHTML = ids.length ? ids.map(id => { const t = tasks[id], name = esc(t.name || "Unit"), ask = [...pending.values()].find(p => p.unit === t.name);
     const st = ask ? "needs" : t.status, num = esc((t.name || "").match(/\d+/)?.[0] || id);
@@ -231,7 +257,7 @@ function drawTasks() {
     const cls = st === "done" ? "done" : st === "failed" ? "failed" : st === "needs" || st === "approved" ? "needs" : "";
     const live = st === "running" || st === "needs";
     const chat = t.status === "running" && t.steps.length ? `<div class="uchat"><i>›</i> ${esc(t.steps[t.steps.length - 1])}</div>` : "";  // unit chatter, newest
-    const askBox = ask ? `<div class="ask">Wants to: ${esc(ask.what)} · answer in the APPROVALS card</div>` : "";
+    const askBox = ask ? `<div class="ask">Wants to: ${esc(ask.what)} · answer under NEEDS YOU</div>` : "";
     const res = t.result && !live ? `<div class="ures">${esc(t.result.slice(0, 140))}${t.result.length > 140 ? "…" : ""}</div>` : "";
     const who = t.tier || t.model ? ` · ${esc(t.tier || "")}${t.tier && t.model ? " · " : ""}${esc(String(t.model || "").replace(/^claude-/, ""))}` : "";
     const bar = live ? `<div class="bar"><b style="width:${Math.min(100, t.steps.length / 15 * 100)}%"></b></div>` : "";
@@ -249,6 +275,7 @@ function onTask(e) {
   if (e.result) { t.result = e.result; t.time = now(); }
   drawTasks(); setState(state === "task" ? "listen" : state);
   if (e.status !== prev) {
+    if (e.status === "done" || e.status === "failed") { setTimeout(drawTasks, 8000); setTimeout(drawTasks, 8600); }  // fly home, then gone
     if (e.status === "done") chirp("back");  // unit back
     if (e.status === "failed") chirp("lost");  // unit lost
     if (e.status === "done" || e.status === "failed") post({ type: "taskDone", name: e.name, status: e.status, result: e.result });
@@ -261,7 +288,8 @@ const DOT = { allow: "#6c6c70", approved: "var(--blue)", deny: "#E24B4A" };
 let gateRows = [];
 const ANS = { once: ["approved", "approved", "approved"], always: ["approved", "approved", "always"], deny: ["deny", "blocked", "denied"], timeout: ["deny", "blocked", "timed out"] };
 function drawApprovals(skipPend) {
-  if (!skipPend) $("pend").innerHTML = [...pending.values()].map(p => `<div class="pend" data-id="${esc(p.id)}"><div class="w">${esc(p.unit)} wants to: ${esc(p.what)}</div><div class="dt" title="${esc(p.detail)}">${esc(p.detail)}</div>
+  $("apcard").classList.toggle("on", pending.size > 0);  // only when something waits on you
+  if (!skipPend) $("pend").innerHTML = [...pending.values()].map(p => `<div class="pend" tabindex="0" data-id="${esc(p.id)}"><div class="w">${esc(p.unit)} wants to: ${esc(p.what)}</div><div class="dt" title="${esc(p.detail)}">${esc(p.detail)}</div>
     <button class="deny" data-a="deny">Deny</button><button data-a="once">Allow once</button>${p.can_remember ? '<button data-a="always">Always allow</button>' : ""}</div>`).join("");
   const rows = decisions.map(d => { const [k, , how] = ANS[d.answer] || ANS.deny; return { k, how, x: `${d.unit} · ${d.what}`, t: ago(d.at) }; })
     .concat(gateRows.filter(r => r.k !== "approved"));  // gate-log "approved" rows are the same decisions as above
@@ -300,7 +328,7 @@ async function pollStrings() {
 setInterval(pollStrings, 3000); pollStrings();
 
 // ---- MAC chips, status bar stats ----
-function onMac(e) { macs.unshift({ text: String(e.result || `${e.action || ""} ${e.value ?? ""}`).trim(), at: Date.now() }); macs.length = Math.min(macs.length, 6); drawMac(); }
+function onMac(e) { macs.unshift({ action: String(e.action || ""), text: String(e.result || `${e.action || ""} ${e.value ?? ""}`).trim(), at: Date.now() }); macs.length = Math.min(macs.length, 6); drawMac(); }
 const drawMac = () => $("macs").innerHTML = macs.length ? macs.map(m => `<span class="chip">${esc(m.text)}<em>${esc(ago(m.at))}</em></span>`).join("") : `<div class="empty">Nothing yet.</div>`;
 async function pollStats() {
   if (mode !== "full" || document.hidden) return;
@@ -340,9 +368,15 @@ function drawHealth(h) {
   $("hp").title = parts.map(([k, v]) => `${name(k)}: ${v.state}${v.detail ? ` (${v.detail})` : ""}`).concat(cloud ? [`talker on cloud: ${h.fallback.last_session.why}`] : []).join("\n");
 }
 async function pollHealth() {
-  if (mode !== "full" || document.hidden) return;
-  try { const r = await fetch("/api/health"); if (r.ok) drawHealth(await r.json()); } catch {}  // server gone: the connection dot says so
+  if (document.hidden || (mode !== "full" && hidden)) return;  // the orb checks too while it's on screen
+  try { const r = await fetch("/api/health"); if (!r.ok) return; const h = await r.json(); drawHealth(h);
+    const t = h.talker?.state;
+    trouble(t === "parked" ? "" : t && !["ok", "idle"].includes(t) ? `My model is ${t === "restarting" || t === "starting" ? "restarting" : "down"}. Give me a moment.` : "");
+  } catch {}
 }
+// Something wrong, said once in the orb's pill (the app shows it beside the orb); "" when it's fine again.
+let troubleNow = "";
+function trouble(text) { if (text === troubleNow) return; troubleNow = text; if (text && SHELL && mode === "orb") post({ type: "caption", text, dur: 3, unit: false }); }
 setInterval(pollUsage, 60e3); pollUsage(); setInterval(pollHealth, 30e3); pollHealth();
 
 // ---- mic level bars ----
@@ -386,7 +420,9 @@ let liveYou = null;  // your turn while you are still speaking (live words)
 function addTurn(who, text) { turns.push({ who, text, base: "" }); if (turns.length > 8) turns.shift(); drawConvo(); }
 function drawConvo() {
   const tail = turns.slice(-4);
-  $("convo").innerHTML = tail.map((t, i) => `<div class="turn ${t.who}${i === tail.length - 1 ? " now" : ""}"><div class="who">${t.who === "ultron" ? who.short : t.who.toUpperCase()}</div><div class="what">${esc(t.text).replace(/\*([^*]+)\*/g, "<i>$1</i>")}${i === tail.length - 1 && t.who === "ultron" && state === "speak" ? '<span class="caret"></span>' : ""}</div></div>`).join("");
+  const body = t => t.who === "unit" && !t.open && t.text.length > 90 ? esc(t.text.slice(0, 80)) + '…<span class="more">more</span>' : esc(t.text).replace(/\*([^*]+)\*/g, "<i>$1</i>");
+  $("convo").innerHTML = tail.map((t, i) => `<div class="turn ${t.who}${i === tail.length - 1 ? " now" : ""}" data-i="${turns.length - tail.length + i}"><div class="who">${t.who === "ultron" ? who.short : t.who === "you" ? "YOU" : t.who.toUpperCase()}</div><div class="what">${body(t)}${i === tail.length - 1 && t.who === "ultron" && state === "speak" ? '<span class="caret"></span>' : ""}</div></div>`).join("");
+  drawSugg();
 }
 const caps = new CaptionSync((p, c, cur) => {
   if (!cur || !c) return;
@@ -430,6 +466,7 @@ function onMessage(m) {
 function drop() {  // tear down the current connection (idempotent); mic stream and mute state stay
   const c = conn; if (!c) return; conn = null; clearInterval(c.ping); c.pc.close(); c.ac.close().catch(() => {}); c.player.srcObject = null;
   connected = false; orb.disconnected = SHELL; dc = null; caps.interrupt(); setState("idle");
+  trouble("I've lost my connection. Reconnecting.");  // the orb goes grey and says why
 }
 function retry() { drop(); if (SHELL && !retryT) retryT = setTimeout(() => { retryT = 0; start(); }, 2000); }
 const start = () => wake().catch(err => { if (SHELL) retry(); else $("hd").textContent = "couldn't connect: " + err.message; });
@@ -482,15 +519,36 @@ function setPersonality(p, entrance) {
 let whoAll = [];  // every personality, for the app's menu
 fetch("/api/listen").then(r => r.json()).then(d => { listenMode = d.mode; post({ type: "listen", mode: d.mode }); }).catch(() => {});
 fetch("/api/personality").then(r => r.json()).then(d => { whoAll = d.all.map(p => ({ id: p.id, name: p.name.replace(/\./g, "") })); setPersonality(d.current, false); }).catch(() => {});
+let lastTyped = "";
+const sayTyped = text => fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
 $("typed").addEventListener("keydown", e => {  // typed text goes in as your turn, like speech (never answers a voice approval)
+  if (e.key === "ArrowUp" && !e.target.value && lastTyped) { e.preventDefault(); e.target.value = lastTyped; return; }  // edit the last one
   if (e.key !== "Enter" || !e.target.value.trim()) return;
-  fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: e.target.value }) });
+  lastTyped = e.target.value; sayTyped(e.target.value);
   e.target.value = "";
 });
+// Follow-ups after an answer, from what was just done on the Mac (none when nothing fits).
+const SUGG = { weather: ["And tomorrow?", "This week?"], calendar: ["What's next?", "Am I free at 3?"], news: ["Technology news", "More headlines"],
+  timer: ["How long is left?"], reminders: ["What's due today?"], mail: ["Any unread?"], messages: ["Read them"], battery: ["Saver mode"] };
+function drawSugg() {
+  const last = turns[turns.length - 1], m = macs[0];
+  const list = last?.who === "ultron" && state !== "speak" && m && Date.now() - m.at < 120e3 ? SUGG[m.action] || [] : [];
+  const html = list.map(t => `<button>${esc(t)}</button>`).join("");
+  if ($("sugg").innerHTML !== html) $("sugg").innerHTML = html;
+}
+$("sugg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { sayTyped(b.textContent); $("sugg").innerHTML = ""; } });
+$("convo").addEventListener("click", e => { const r = e.target.closest(".turn.unit"); if (!r) return; const t = turns[+r.dataset.i]; if (t) { t.open = !t.open; drawConvo(); } });
 window.ultron.setListen = m => fetch("/api/listen/" + m, { method: "POST" });
 $("micw").onclick = e => { setMic(muted); e.currentTarget.blur(); };  // full view mic button, same as ⌥ Space there; blur so Space stays free
 addEventListener("keydown", e => {
   if (e.target === $("typed")) { if (e.code === "Escape") $("typed").blur(); return; }  // typing: keys are text
+  if (mode === "full" && e.key === "Tab" && pending.size) {  // Tab moves between approvals; Y or N answers the one picked
+    e.preventDefault(); const all = [...document.querySelectorAll(".pend")], i = all.indexOf(document.activeElement);
+    all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length]?.focus(); return; }
+  if (mode === "full" && /^[yn]$/i.test(e.key) && pending.size) {
+    const el = document.activeElement?.closest?.(".pend") || document.querySelector(".pend"); if (!el) return;
+    el.querySelectorAll("button").forEach(x => x.disabled = true); decide(el.dataset.id, e.key.toLowerCase() === "y" ? "once" : "deny"); return; }
+  if (mode === "full" && e.key.length === 1 && !e.metaKey && !e.ctrlKey && e.code !== "Space") $("typed").focus();  // just start typing
   if (e.code === "Space" && micTrack && !SHELL) { e.preventDefault(); setMic(muted); }  // the app uses ⌥ Space only
   else if (e.code === "Escape" && mode === "full") post({ type: "collapse" });
 });

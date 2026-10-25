@@ -30,9 +30,17 @@ final class ClickView: NSView {
     var onClick: (() -> Void)?
     var onDrag: ((NSPoint) -> Void)?  // how far the mouse moved since the last call, in screen points
     var onDrop: (() -> Void)?
+    var onHover: ((Bool) -> Void)?  // the mouse came onto the orb, or left it
     private var last: NSPoint?
     private var moved = false
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+    override func mouseEntered(with e: NSEvent) { onHover?(true) }
+    override func mouseExited(with e: NSEvent) { onHover?(false) }
     override func mouseDown(with e: NSEvent) { last = NSEvent.mouseLocation; moved = false }
     override func mouseDragged(with e: NSEvent) {
         guard let l = last else { return }
@@ -101,6 +109,18 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private static let capFont = NSFont.systemFont(ofSize: 14, weight: .medium)
     /// Put away because a full-screen app (a video, a Keynote presentation) came to the front.
     private var fsHidden = false
+    /// Approvals in the pill too: the question, its detail and No / Always / Yes, one at a time (the rest wait).
+    private struct Ask { let id, unit, what, detail: String; let canRemember: Bool }
+    private var asks: [Ask] = []
+    private let askView = NSView()
+    private let askText = NSTextField(wrappingLabelWithString: "")
+    private let askNo = NSButton(title: "No", target: nil, action: nil)
+    private let askAlways = NSButton(title: "Always", target: nil, action: nil)
+    private let askYes = NSButton(title: "Yes", target: nil, action: nil)
+    /// Hovering the orb for half a second: a glance at the last reply, the units out and what's waiting.
+    private var peeking = false
+    private var hoverTimer: Timer?
+    private var lastReply = ""
 
     var visible: Bool { panel.isVisible }
     var isFull: Bool { full }
@@ -145,6 +165,20 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         cap.maximumNumberOfLines = 0
         cap.isHidden = true
         container.addSubview(cap, positioned: .below, relativeTo: drag)
+        askText.font = Self.capFont
+        askText.textColor = .white
+        askText.isSelectable = false
+        askText.maximumNumberOfLines = 3
+        askView.addSubview(askText)
+        for (b, a) in [(askNo, "deny"), (askAlways, "always"), (askYes, "once")] {
+            b.bezelStyle = .rounded
+            b.controlSize = .regular
+            b.identifier = NSUserInterfaceItemIdentifier(a)
+            askView.addSubview(b)
+        }
+        askYes.keyEquivalent = "\r"
+        askView.isHidden = true
+        container.addSubview(askView, positioned: .above, relativeTo: drag)  // above the click layer, so the buttons work
 
         // Close button for full mode (top left, like a window's close button): shrinks back to the orb.
         close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")
@@ -172,12 +206,17 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         web.uiDelegate = self
         web.navigationDelegate = self
         panel.onEscape = { [weak self] in self?.escape() }
-        drag.onClick = { [weak self] in self?.setMode(full: true) }
+        drag.onClick = { [weak self] in  // a tap while Ultron speaks stops him; otherwise it opens the full view
+            guard let self else { return }
+            if self.page.state == "speak" && !self.full { self.interrupt() } else { self.setMode(full: true) }
+        }
         drag.onDrag = { [weak self] d in
             guard let self, !self.full, self.morph == nil else { return }
             self.panel.setFrameOrigin(NSPoint(x: self.panel.frame.minX + d.x, y: self.panel.frame.minY + d.y))
         }
         drag.onDrop = { [weak self] in self?.snap() }
+        drag.onHover = { [weak self] on in self?.hover(on) }
+        for b in [askNo, askAlways, askYes] { b.target = self; b.action = #selector(askPressed(_:)) }
         // A full-screen app in front (a video, a presentation): the resting orb steps out of the way.
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -236,8 +275,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         dim.layer?.cornerRadius = r
         frost.layer?.cornerRadius = r
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.3
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            ctx.duration = Motion.standard
+            ctx.timingFunction = Motion.glass
             self.panel.animator().setFrame(to, display: true)
         }, completionHandler: { [weak self] in
             guard let self, !self.full, self.morph == nil else { return }
@@ -256,7 +295,98 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private func dropPill() {
         capTimer?.invalidate(); capHide?.invalidate()
         pill = 0
+        peeking = false
         cap.isHidden = true
+        askView.isHidden = true
+    }
+
+    /// The pill's text fades out first, then the glass shrinks back to the orb (content follows the shape).
+    private func collapsePill() {
+        guard pill > 0 else { return }
+        capTimer?.invalidate(); capHide?.invalidate()
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = Motion.fast
+            c.timingFunction = Motion.fade
+            self.cap.animator().alphaValue = 0
+            self.askView.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            guard let self else { return }
+            if !self.asks.isEmpty && !self.full { self.showAsk(); return }  // the next approval waits
+            self.dropPill()
+            self.reshape()
+        })
+    }
+
+    private func interrupt() {
+        var r = URLRequest(url: URL(string: "http://localhost:7860/api/interrupt")!)
+        r.httpMethod = "POST"
+        URLSession.shared.dataTask(with: r).resume()
+    }
+
+    // MARK: approvals in the pill
+    private func takeAsk(_ m: [String: Any]) -> Bool {
+        guard let id = m["id"] as? String, panel.isVisible, !full, morph == nil else { return false }
+        if !asks.contains(where: { $0.id == id }) {
+            asks.append(Ask(id: id, unit: m["unit"] as? String ?? "Unit", what: m["what"] as? String ?? "",
+                            detail: m["detail"] as? String ?? "", canRemember: m["can_remember"] as? Bool ?? false))
+        }
+        if asks.count == 1 { showAsk() }
+        return true
+    }
+
+    private func showAsk() {
+        guard let a = asks.first else { return }
+        capTimer?.invalidate(); capHide?.invalidate()
+        resting = false
+        peeking = false
+        let what = a.what.prefix(1).lowercased() + a.what.dropFirst()
+        let q = NSMutableAttributedString(string: "\(a.unit) wants to \(what)", attributes: [.font: Self.capFont, .foregroundColor: NSColor.white])
+        if !a.detail.isEmpty {
+            q.append(NSAttributedString(string: "\n" + String(a.detail.prefix(90)),
+                                        attributes: [.font: NSFont.systemFont(ofSize: 11.5), .foregroundColor: NSColor(white: 0.62, alpha: 1)]))
+        }
+        askText.attributedStringValue = q
+        askAlways.isHidden = !a.canRemember  // sending messages and mail is never Always
+        for b in [askNo, askAlways, askYes] { b.isEnabled = true }
+        cap.isHidden = true
+        if pill != 360 { pill = 360; reshape() } else { layoutCap() }
+    }
+
+    @objc private func askPressed(_ b: NSButton) {
+        guard let a = asks.first, let ans = b.identifier?.rawValue else { return }
+        for x in [askNo, askAlways, askYes] { x.isEnabled = false }
+        answer(a.id, ans)  // the page posts it with its token; approval_done comes back and closes it
+    }
+
+    private func askDone(_ id: String) {
+        let wasFirst = asks.first?.id == id
+        asks.removeAll { $0.id == id }
+        if wasFirst { collapsePill() }  // shrinks, or shows the next one
+    }
+
+    // MARK: hover peek
+    private func hover(_ on: Bool) {
+        hoverTimer?.invalidate()
+        if !on { if peeking { collapsePill() }; return }
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in self?.peek() }
+    }
+
+    private func peek() {
+        guard !full, morph == nil, panel.isVisible, pill == 0, asks.isEmpty else { return }
+        var parts: [String] = []
+        if !lastReply.isEmpty { parts.append("Last: " + String(lastReply.prefix(110))) }
+        if page.running > 0 { parts.append("\(page.running) unit\(page.running == 1 ? "" : "s") out") }
+        if page.awaiting > 0 { parts.append("\(page.awaiting) waiting on you") }
+        if parts.isEmpty { parts.append("Nothing going on. Press ⌥ Space to talk.") }
+        resting = false
+        peeking = true
+        capWords = parts.joined(separator: " · ").split(separator: " ").map(String.init)
+        capShown = capWords.count
+        capUnit = false
+        let one = (parts.joined(separator: " · ") as NSString).size(withAttributes: [.font: Self.capFont]).width
+        pill = min(340, max(110, one + 8)) + 34
+        reshape()
+        renderCap()
     }
 
     /// A caption for the orb's own pill. False when the orb can't carry it (full view, moving, hidden, resting,
@@ -264,8 +394,10 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private func showCaption(_ m: [String: Any]) -> Bool {
         let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let on = UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true
-        guard on, !full, morph == nil, panel.isVisible, !resting, !text.isEmpty else { return false }
+        guard on, !full, morph == nil, panel.isVisible, !resting, !text.isEmpty, asks.isEmpty else { return false }
         let dur = max(0.2, (m["dur"] as? NSNumber)?.doubleValue ?? 2)
+        peeking = false
+        if !(m["unit"] as? Bool ?? false) { lastReply = text }
         capTimer?.invalidate(); capHide?.invalidate()
         capWords = text.split(separator: " ").map(String.init)
         capUnit = m["unit"] as? Bool ?? false
@@ -282,11 +414,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                 if self.capShown >= self.capWords.count { t.invalidate() }
             }
         }
-        capHide = Timer.scheduledTimer(withTimeInterval: dur + 2.5, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.dropPill()
-            self.reshape()
-        }
+        capHide = Timer.scheduledTimer(withTimeInterval: dur + 2.5, repeats: false) { [weak self] _ in self?.collapsePill() }
         return true
     }
 
@@ -300,13 +428,39 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
 
     /// The caption beside the orb, centred in the pill's height.
     private func layoutCap() {
-        guard pill > 0, !full else { cap.isHidden = true; return }
+        guard pill > 0, !full else { cap.isHidden = true; askView.isHidden = true; return }
         let b = container.bounds, side = min(b.width, b.height), w = max(0, b.width - side - 26)
+        let landed = abs(b.width - panelFrame().width) <= 1  // text only once the pill has landed
+        let x = onLeft ? side + 4 : 22
+        if !asks.isEmpty {
+            askView.frame = NSRect(x: x, y: 10, width: w, height: b.height - 20)
+            let bw: CGFloat = 76, bh: CGFloat = 28
+            var bx = w
+            for btn in [askYes, askAlways, askNo] where !btn.isHidden { bx -= bw; btn.frame = NSRect(x: bx, y: 2, width: bw - 6, height: bh) }
+            askText.frame = NSRect(x: 0, y: bh + 8, width: w, height: askView.bounds.height - bh - 8)
+            cap.isHidden = true
+            reveal(askView, landed)
+            return
+        }
+        askView.isHidden = true
         let fit = (cap.stringValue as NSString).boundingRect(with: NSSize(width: w, height: 1000), options: [.usesLineFragmentOrigin],
                                                              attributes: [.font: Self.capFont]).height
         let h = min(b.height - 16, ceil(fit) + 2)
-        cap.frame = NSRect(x: onLeft ? side + 4 : 22, y: ((b.height - h) / 2).rounded(), width: w, height: h)
-        cap.isHidden = abs(b.width - panelFrame().width) > 1  // only once the pill has landed
+        cap.frame = NSRect(x: x, y: ((b.height - h) / 2).rounded(), width: w, height: h)
+        reveal(cap, landed)
+    }
+
+    /// Show a view with a quick fade the first time; hide at once.
+    private func reveal(_ v: NSView, _ show: Bool) {
+        guard show else { v.isHidden = true; return }
+        guard v.isHidden else { return }
+        v.alphaValue = 0
+        v.isHidden = false
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = Motion.fast
+            c.timingFunction = Motion.fade
+            v.animator().alphaValue = 1
+        }
     }
 
     /// Is a full-screen window in front? Window sizes come from the window list (no permission needed for those).
@@ -405,7 +559,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         dim.frame = glass.frame
         frost.frame = glass.frame
         web.alphaValue = 1
-        let dur = f ? 0.46 : 0.38
+        let dur = Motion.large  // the same both ways
         let o = orbFrame()  // the corner bubble in page pixels (top-left origin)
         if f { web.frame = local(o) }  // keep the page where it is on screen until it grows
         let rect = "{x:\(o.minX - screen.minX),y:\(screen.maxY - o.maxY),w:\(o.width),h:\(o.height)}"
@@ -448,6 +602,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.panel.invalidateShadow() }
         close.isHidden = !full
         quit.isHidden = !full
+        if !full && !asks.isEmpty { showAsk() }  // back in the corner with an approval still waiting
         if full { panel.makeKey() } else if panel.isKeyWindow && !panel.escArmed { panel.resignKey() }  // the orb never keeps focus (except right after Esc)
     }
 
@@ -509,7 +664,10 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                              connected: msg["connected"] as? Bool ?? false)
             onState?()
         case "caption": if !showCaption(msg) { onBubble?(msg) }  // the orb's pill, else the bubble
-        case "approval", "approval_done": onBubble?(msg)
+        case "approval": if !takeAsk(msg) { onBubble?(msg) }  // the orb's pill, else the bubble
+        case "approval_done":
+            askDone(msg["id"] as? String ?? "")
+            onBubble?(msg)
         case "rest":  // the page: idle for a while (a small still dot), or not any more
             let r = msg["on"] as? Bool ?? false
             if r != resting { resting = r; if r { dropPill() }; reshape() }
@@ -523,6 +681,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
             if let h = (msg["accent"] as? String)?.dropFirst(), let v = UInt32(h, radix: 16) {
                 accent = NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
             }
+            dim.layer?.borderWidth = 1  // the personality's colour as a thin rim on the orb, its pill and the full view
+            dim.layer?.borderColor = accent?.withAlphaComponent(0.4).cgColor
             onState?()
         case "expand": setMode(full: true)
         case "collapse": setMode(full: false)

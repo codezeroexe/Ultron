@@ -7,7 +7,7 @@ import time
 
 from loguru import logger
 
-from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMFullResponseEndFrame,
+from pipecat.frames.frames import (BotInterruptionFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMFullResponseEndFrame,
                                    LLMMessagesAppendFrame, LLMTextFrame, StartInterruptionFrame, TranscriptionFrame,
                                    TTSSpeakFrame, UserStartedSpeakingFrame, UserStoppedSpeakingFrame)
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
@@ -446,6 +446,14 @@ class TaskMarker(FrameProcessor):
             self.parked[event["id"]] = (event, time.monotonic())
         if event["status"] in ("done", "failed", "needs"):
             asyncio.create_task(self._report(event))
+
+    async def interrupt(self):
+        """Tapping the orb while Ultron speaks: cut him off, as if the user had talked over him. The frame goes up to
+        the input transport, which starts the same interruption a voice would (pipecat BotInterruptionFrame)."""
+        if self.bot_speaking:
+            await self.push_frame(BotInterruptionFrame(), FrameDirection.UPSTREAM)
+            return True
+        return False
 
     async def _quiet(self, settle=0.8, limit=30):
         """Wait until neither side has spoken for `settle` s (at most `limit` s); returns the seconds waited."""
