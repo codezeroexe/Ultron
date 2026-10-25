@@ -330,6 +330,7 @@ class CaptionSync {
 }
 // ---- conversation history: YOU / ULTRON / UNIT turns; Ultron's sentences stream into the last turn ----
 const turns = []; let liveCap = null;
+let liveYou = null;  // your turn while you are still speaking (live words)
 function addTurn(who, text) { turns.push({ who, text, base: "" }); if (turns.length > 8) turns.shift(); drawConvo(); }
 function drawConvo() {
   const tail = turns.slice(-4);
@@ -350,7 +351,9 @@ function onMessage(m) {
   switch (m.type) {
     case "user-started-speaking": caps.interrupt(); setState("listen"); break;
     case "user-stopped-speaking": setState("think"); break;  // until his voice starts (meter) or 8 s pass
-    case "user-transcription": if (d.final && d.text) addTurn("you", d.text); break;
+    case "user-transcription": if (!d.text) break;  // interim (final false) while you speak, then the final text
+      if (liveYou && turns.includes(liveYou)) { liveYou.text = d.text; drawConvo(); } else if (d.final) addTurn("you", d.text); else { liveYou = { who: "you", text: d.text, base: "" }; turns.push(liveYou); if (turns.length > 8) turns.shift(); drawConvo(); }
+      if (d.final) liveYou = null; break;
     case "bot-llm-started": if (clk() - caps.lastSound > 1.5) caps.reset(); break;  // new reply, nothing playing
     // bot-tts-text is ignored: Pipecat sends it after the sentence has played. Captions come from "caption" server messages.
     // bot-started/stopped-speaking ignored: orb state follows the analyser (see meter)

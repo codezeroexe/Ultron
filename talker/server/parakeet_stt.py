@@ -1,8 +1,9 @@
 """Parakeet speech-to-text on MLX (0.7.3 speed pass), a drop-in for WhisperSTTServiceMLX.
 Select it with ULTRON_STT=mlx-community/parakeet-tdt-0.6b-v3 (any name containing "parakeet").
 
-Streaming (default): the utterance is fed to Parakeet in CHUNK_SECS pieces while the user speaks, so when they
-stop only the last piece is left to transcribe. ULTRON_STT_STREAM=0 transcribes the whole utterance after it
+Streaming (default): the utterance is fed to Parakeet in CHUNK_SECS pieces while the user speaks, so their words
+are known as they talk: each piece sends the words so far as an interim transcript (live captions in the full
+view), and when they stop only the last piece is left to transcribe. ULTRON_STT_STREAM=0 transcribes the whole utterance after it
 ends instead (measured 2026-10-25: 0.23 s, the same as Whisper).
 ULTRON_STT_CONTEXT="left,right" sets the attention window in encoder frames (80 ms each). Parakeet re-encodes the
 right window on every piece, so a large right window (the library default is 256, about 20 s) makes the last
@@ -16,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from loguru import logger
 
-from pipecat.frames.frames import ErrorFrame, TranscriptionFrame
+from pipecat.frames.frames import ErrorFrame, InterimTranscriptionFrame, TranscriptionFrame
 from pipecat.services.stt_service import SegmentedSTTService
 from pipecat.transcriptions.language import Language
 from pipecat.utils.time import time_now_iso8601
@@ -59,9 +60,11 @@ def open_stream(name, context=CONTEXT):
 
 
 def feed(stream, audio):
+    """Adds audio, returns the words so far."""
     import mlx.core as mx
     if len(audio):
         stream.add_audio(mx.array(audio))
+    return stream.result.text.strip()
 
 
 def close_stream(stream):
@@ -95,6 +98,7 @@ class ParakeetSTTServiceMLX(SegmentedSTTService):
         self._stream = None  # open StreamingParakeet while the user speaks
         self._fed = 0  # bytes of _audio_buffer already fed to it
         self._feeder = None
+        self._partial = ""  # words so far in this utterance, as last sent
 
     # --- streaming: feed while the user speaks, finish when they stop ---
     async def _handle_user_started_speaking(self, frame):
@@ -107,7 +111,7 @@ class ParakeetSTTServiceMLX(SegmentedSTTService):
         except Exception as e:
             logger.exception(f"Parakeet stream failed to open, this turn is transcribed whole: {e}")
             return
-        self._fed = 0  # the buffer starts with up to 1 s from before VAD fired: fed too
+        self._fed, self._partial = 0, ""  # the buffer starts with up to 1 s from before VAD fired: fed too
         self._feeder = asyncio.create_task(self._feed_loop())
 
     async def _feed_loop(self):
@@ -115,12 +119,15 @@ class ParakeetSTTServiceMLX(SegmentedSTTService):
         while True:
             await asyncio.sleep(CHUNK_SECS / 2)
             if len(self._audio_buffer) - self._fed >= step:
-                await self._feed_new()
+                text = await self._feed_new()
+                if text and text != self._partial:
+                    self._partial = text
+                    await self.push_frame(InterimTranscriptionFrame(text, self._user_id, time_now_iso8601(), Language.EN))
 
     async def _feed_new(self):
         pcm = bytes(self._audio_buffer[self._fed:])
         self._fed += len(pcm)
-        await _run(feed, self._stream, _samples(pcm, self.sample_rate))
+        return await _run(feed, self._stream, _samples(pcm, self.sample_rate))
 
     async def _stop_feeder(self):
         """A piece already handed to the MLX thread still runs before anything queued after it."""

@@ -61,8 +61,10 @@ ice_servers = []
 SYSTEM_INSTRUCTION = (Path(__file__).parent.parent / "persona.md").read_text()
 TTS_MODEL = os.getenv("ULTRON_TTS", "mlx-community/Kokoro-82M-bf16")  # v1d + mood tags; Qwen3 clone was too slow on the Air (choppy)
 VOICE = os.getenv("ULTRON_VOICE", "am_michael,am_onyx")  # Kokoro only
-STT_MODEL = os.getenv("ULTRON_STT", "mlx-community/whisper-small-mlx")  # 0.24 s/turn vs 1.0 s for large-v3-turbo, same accuracy in tests
-PARAKEET = "parakeet" in STT_MODEL.lower()  # 0.7.3 candidate: ULTRON_STT=mlx-community/parakeet-tdt-0.6b-v3
+# Parakeet, streamed: your words are known while you speak (live captions; later the wake word and addressee check).
+# Whisper instead: ULTRON_STT=mlx-community/whisper-small-mlx (0.24 s/turn vs 1.0 s for large-v3-turbo).
+STT_MODEL = os.getenv("ULTRON_STT", "mlx-community/parakeet-tdt-0.6b-v3")
+PARAKEET = "parakeet" in STT_MODEL.lower()
 VAD_STOP = 0.2  # silence before VAD calls the end of speech
 LLM_URL = os.getenv("ULTRON_LLM_URL", "http://127.0.0.1:8080/v1")  # llama-server started by run.sh
 
