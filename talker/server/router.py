@@ -57,8 +57,15 @@ def yes_no(question, text, context=""):
     return o == "yes", p
 
 
-ADDRESSED = ("Someone near a voice assistant said this. Is it meant for the assistant (a question, request or reply to it), "
-             "rather than talk with another person, a phone call, singing, TV or reading aloud?")
+ADDRESSED = (
+    "Someone in a room with a voice assistant on their Mac said this. Is it meant for the assistant?\n"
+    "For the assistant: questions and requests a computer can answer or do (facts, weather, timers, music, the Mac, "
+    "files, messages), and short replies to it like thanks, ok, that's all, never mind.\n"
+    "For people, not the assistant: anything only a person can do (bring, pass, fetch, buy, cook, feed, pick up, drive), "
+    "anything said to someone by name or as mum, dad, honey, mate, guys, phone-call talk (hello, can you hear me), "
+    "stories about other people, chatting, singing, TV and reading aloud.\n"
+    "Examples. For the assistant: \"what's the time in London\", \"skip this song\", \"ok thanks\", \"and tomorrow?\". "
+    "For people: \"can you grab my keys\", \"dad, the car's here\", \"I'll call you back\", \"did you lock the door\".")
 
 
 def addressed(text, recent=""):
@@ -68,8 +75,9 @@ def addressed(text, recent=""):
     return (yes or p < 0.8), p  # drop only a confident no
 
 
-TIERS = ["a quick lookup or one simple action", "medium work: several sources, a few files, a short report",
-         "heavy work: writing or changing a lot of code, long research, many documents"]
+TIERS = ["a quick lookup or one simple action: one file, one search, one page, one setting",
+         "medium work: comparing several things, many emails or files (ten or more), several websites, a short report",
+         "heavy work: writing or changing a lot of code, long research, a long report, many documents"]
 
 
 def tier(brief):
