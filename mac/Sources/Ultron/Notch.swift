@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 import WebKit
 
-/// 0.15: Ultron lives in the notch. A black shape sits exactly over the camera housing and grows out of it: a small
+/// 0.15: Ultron lives in the notch. A Liquid Glass shape sits exactly over the camera housing and grows out of it: a small
 /// orb drops out under it when summoned, it widens for the mic level, captions and approvals, and it opens down into
 /// the full view. The page inside is the same web view the corner orb uses (one connection, one mic), loaded with
 /// `?shell=notch`; the page says what size it wants and this file animates the shape to that size.
@@ -26,6 +26,11 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     private let web: WKWebView
     private let shape = NSView()
+    /// Liquid Glass behind the page, the same three layers as the corner orb (Orb.swift): frost for blur, the glass,
+    /// and a dark tint that looks the same focused or not. The shape's layer clips all three to its outline.
+    private let frost = NSVisualEffectView()
+    private let glass = NSGlassEffectView()
+    private let dim = NSView()
     /// The page's compact view: size and bottom corner radius in points, whether it takes clicks, whether it shows.
     private var want = NotchWant(w: 180, h: 32, r: 10, click: false, show: false)
     private var anim: (from: NSRect, to: NSRect, r0: CGFloat, r1: CGFloat, t0: CFTimeInterval, dur: Double, back: Bool)?
@@ -52,11 +57,23 @@ final class NotchController: NSObject, NSWindowDelegate {
         let root = NSView()
         panel.contentView = root
         shape.wantsLayer = true
-        shape.layer?.backgroundColor = NSColor.black.cgColor
-        shape.layer?.masksToBounds = true  // clips the page to the shape while it grows
+        shape.layer?.masksToBounds = true  // clips the glass and the page to the shape while it grows
         root.addSubview(shape)
+        frost.material = .hudWindow
+        frost.blendingMode = .behindWindow
+        frost.state = .active
+        frost.alphaValue = 0.9
+        glass.cornerRadius = 0  // the shape gives the outline
+        dim.wantsLayer = true
+        let darkness = UserDefaults.standard.object(forKey: "glassDim") as? Double ?? 0.52  // defaults write dev.ultron.app glassDim 0.6
+        dim.layer?.backgroundColor = NSColor(calibratedWhite: 0, alpha: darkness).cgColor
+        for v in [frost, glass, dim] as [NSView] {
+            v.frame = shape.bounds
+            v.autoresizingMask = [.width, .height]  // follow the shape as it grows
+            shape.addSubview(v)
+        }
         web.removeFromSuperview()
-        shape.addSubview(web)
+        shape.addSubview(web)  // above the glass
         let g = Self.geometry()
         want = NotchWant(w: g.rect.width, h: g.rect.height, r: 10, click: false, show: false)
         corners(real: g.real)
