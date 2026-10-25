@@ -25,6 +25,9 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 .turn.ultron .what{font-weight:300;font-size:clamp(16px,1.5vw,21px);line-height:1.4;color:var(--ink)}
 .turn.you .what{font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:var(--soft)}
 .turn.unit .what{color:var(--amber);font-size:13px;letter-spacing:.06em}
+.turn.ignored{opacity:.28}.turn.ignored .what{font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:var(--dim);font-style:italic}
+#typed{flex:0 1 360px;font:inherit;font-size:12.5px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:5px 14px;outline:none}
+#typed:focus{border-color:var(--red)}#typed::placeholder{color:var(--dim)}
 .caret{display:inline-block;width:8px;height:1.1em;background:var(--red);vertical-align:-3px;margin-left:3px;animation:bl 1s steps(2) infinite}
 @keyframes bl{50%{opacity:0}}
 .col{position:fixed;top:64px;bottom:60px;right:2vw;width:min(420px,29vw);display:flex;flex-direction:column;gap:12px;overflow-y:auto;scrollbar-width:none}
@@ -91,7 +94,7 @@ html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close a
 <div class="legend"><span><i style="background:#6c6c70"></i>safe, ran by itself</span><span><i style="background:var(--blue)"></i>you approved</span><span><i style="background:#E24B4A"></i>blocked</span></div></div>
 <div class="card"><h4>MAC <span>done on the spot, no unit</span></h4><div class="macs" id="macs"><div class="empty">Nothing yet.</div></div></div>
 </div>
-<div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span id="reply"></span><span class="sp"></span><span id="today"></span></div>
+<div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span id="reply"></span><span class="sp"></span><input id="typed" placeholder="Type to Ultron, Enter to send" autocomplete="off" spellcheck="false"><span id="today"></span></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
 <script src="orb.js"></script>
 <script>
@@ -100,12 +103,12 @@ const orb = new Orb($("big"), .28); orb.ext = 0;
 // The corner bubble shows the light version of the orb, the full view the detailed one.
 const orbLook = m => { orb.detail = m === "orb" ? 0 : 1; orb.S = m === "orb" ? .3 : .28; };
 const SHELL = document.documentElement.classList.contains("shell");
-let who = { id: "ultron", short: "ULTRON" };  // the personality (0.7.4); set from /api/personality
+let who = { id: "ultron", short: "ULTRON" }, listening = false, listenMode = "addressed";  // listening: waiting for the name (0.9.1)  // the personality (0.7.4); set from /api/personality
 orbLook(SHELL ? "orb" : "full");
 let mood = "calm", state = "idle", muted = SHELL, micTrack = null, micStream = null, dc = null, mode = SHELL ? "orb" : "full", connected = false, conn = null, retryT = 0;
 orb.disconnected = SHELL && !connected;  // grey and frozen until the app is connected
 const pending = new Map(), decisions = [], macs = [];  // approvals waiting / recently decided, quick actions (full view)
-const setHd = () => { $("hd").textContent = SHELL && !connected ? "connecting…" : muted ? "asleep · space to wake" : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle";
+const setHd = () => { $("hd").textContent = SHELL && !connected ? "connecting…" : muted ? "asleep · space to wake" : state === "listen" && listening ? `listening · say ${who.short.toLowerCase()}` : state === "speak" ? "speaking" : state === "think" ? "thinking" : awaiting() ? "awaiting approval" : state === "task" ? "task running" : state === "listen" ? "listening" : "idle";
   $("mood").textContent = mood; $("miclbl").textContent = muted ? "mic off" : "mic on"; $("micw").classList.toggle("off", muted);
   $("oklbl").textContent = connected ? "connected" : "offline"; $("ok").classList.toggle("off", !connected); };
 let thinkTimer = 0;
@@ -131,7 +134,8 @@ async function micOn() {
   if (conn) { conn.tx.sender.replaceTrack(micTrack); conn.ac.createMediaStreamSource(micStream).connect(conn.micAn); }
 }
 function micOff() { micTrack?.stop(); micTrack = micStream = null; conn?.tx.sender.replaceTrack(null); }
-function setMic(on) { muted = !on; if (on) orb.muted = false; /* mic on: awake again */ if (SHELL) (on ? micOn().catch(() => {}) : micOff()); else if (micTrack) micTrack.enabled = on; setHd(); report(); }
+function setMic(on) { if (on && muted) fetch("/api/listen/open", { method: "POST" }).catch(() => {});  // summoned: the next turns need no name
+  muted = !on; if (on) orb.muted = false; /* mic on: awake again */ if (SHELL) (on ? micOn().catch(() => {}) : micOff()); else if (micTrack) micTrack.enabled = on; setHd(); report(); }
 function setMode(m) { mode = m === "full" ? "full" : "orb"; morph = null; orbLook(mode);
   const h = document.documentElement.classList; h.toggle("orb", mode === "orb"); h.remove("morphing"); fit(); report(); if (mode === "full") pollStats(); }
 // The app's grow/shrink: the app morphs its glass while this page, kept at full-screen size, draws the orb moving
@@ -359,7 +363,9 @@ function onMessage(m) {
     // bot-tts-text is ignored: Pipecat sends it after the sentence has played. Captions come from "caption" server messages.
     // bot-started/stopped-speaking ignored: orb state follows the analyser (see meter)
     case "server-message":
-      if (d.type === "personality") { setPersonality(d, true); chirp("summon"); }
+      if (d.type === "listen") { listening = d.state === "listening"; listenMode = d.mode; setHd(); post({ type: "listen", state: d.state, mode: d.mode }); }
+      else if (d.type === "ignored") addTurn("ignored", d.text);  // heard, not meant for Ultron: shown faintly
+      else if (d.type === "personality") { setPersonality(d, true); chirp("summon"); }
       else if (d.type === "mood") { mood = d.mood; orb.mood = MOOD[d.mood] ? d.mood : "calm"; setHd(); }
       else if (d.type === "task") onTask(d);
       else if (d.type === "caption") { const tag = /^\s*\[(\w+)\]/.exec(d.text || ""); caps.push(d.text || "", d.dur, clk(), tag?.[1] === "unit");
@@ -427,9 +433,17 @@ function setPersonality(p, entrance) {
   post({ type: "personality", id: p.id, name: who.short, accent: p.accent, all: whoAll });
 }
 let whoAll = [];  // every personality, for the app's menu
+fetch("/api/listen").then(r => r.json()).then(d => { listenMode = d.mode; post({ type: "listen", mode: d.mode }); }).catch(() => {});
 fetch("/api/personality").then(r => r.json()).then(d => { whoAll = d.all.map(p => ({ id: p.id, name: p.name.replace(/\./g, "") })); setPersonality(d.current, false); }).catch(() => {});
+$("typed").addEventListener("keydown", e => {  // typed text goes in as your turn, like speech (never answers a voice approval)
+  if (e.key !== "Enter" || !e.target.value.trim()) return;
+  fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: e.target.value }) });
+  e.target.value = "";
+});
+window.ultron.setListen = m => fetch("/api/listen/" + m, { method: "POST" });
 $("micw").onclick = e => { setMic(muted); e.currentTarget.blur(); };  // full view mic button, same as ⌥ Space there; blur so Space stays free
 addEventListener("keydown", e => {
+  if (e.target === $("typed")) { if (e.code === "Escape") $("typed").blur(); return; }  // typing: keys are text
   if (e.code === "Space" && micTrack && !SHELL) { e.preventDefault(); setMic(muted); }  // the app uses ⌥ Space only
   else if (e.code === "Escape" && mode === "full") post({ type: "collapse" });
 });

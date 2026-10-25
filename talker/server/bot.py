@@ -24,6 +24,7 @@ from pipecat.observers.base_observer import BaseObserver
 from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame, TTSSpeakFrame,
                                    UserStartedSpeakingFrame, UserStoppedSpeakingFrame, VADUserStoppedSpeakingFrame)
 from loguru import logger
+from pipecat.utils.time import time_now_iso8601
 
 from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
 from pipecat.audio.turn.smart_turn.local_smart_turn_v2 import LocalSmartTurnAnalyzerV2
@@ -47,6 +48,8 @@ from tts_mlx_isolated import TTSMLXIsolated
 from tasks import TaskRunner, usage_today
 import gate
 from taskmarker import ControlWords, TaskMarker
+from listen import Addressee
+import listen
 import helpers
 import personality
 import place
@@ -235,11 +238,13 @@ async def run_bot(webrtc_connection):
     SESSIONS.append(marker)
     marker.context = context  # read-only: the approval guard checks the user's own last words
 
+    addressee = Addressee(context)
     pipeline = Pipeline(
         [
             transport.input(),
             stt,
             rtvi,
+            addressee,  # 0.9.1: Listening mode drops turns not meant for Ultron
             ControlWords(),
             context_aggregator.user(),
             llm,
@@ -295,6 +300,7 @@ async def run_bot(webrtc_connection):
         if marker in SESSIONS:
             SESSIONS.remove(marker)
         personality.listeners.discard(apply_personality)
+        listen.ACTIVE.discard(addressee)
         REFRESH.discard(refresh_instructions)
         await task.cancel()
 
@@ -400,6 +406,40 @@ async def set_location(d: dict):
 @app.get("/api/location", include_in_schema=False)
 async def get_location():
     return {"location": place.get(), "name": place.name()}
+
+
+@app.post("/api/say", include_in_schema=False)
+async def say(d: dict):
+    """Typed text (full view): goes in as the user's turn in the newest session, like speech. Never answers a voice
+    approval."""
+    text = str(d.get("text", "")).strip()[:1000]
+    live = [m for m in SESSIONS if m.queue]
+    if not text or not live:
+        return {"ok": False, "error": "nothing typed" if not text else "no session"}
+    await live[-1].queue([TranscriptionFrame(text, "typed", time_now_iso8601())])
+    return {"ok": True}
+
+
+@app.post("/api/listen/open", include_in_schema=False)
+async def listen_open():
+    """The page turned the mic on: the user summoned Ultron, so the next turns need no name."""
+    for a in list(listen.ACTIVE):
+        await a.summoned()
+    return {"ok": True}
+
+
+@app.get("/api/listen", include_in_schema=False)
+async def get_listen():
+    return {"mode": listen.mode()}
+
+
+@app.post("/api/listen/{m}", include_in_schema=False)
+async def set_listen(m: str):
+    """'addressed': answer only when meant for Ultron (name, follow-ups, or the decision layer); 'always': every turn."""
+    if m not in ("addressed", "always"):
+        return {"ok": False}
+    listen.set_mode(m)
+    return {"ok": True, "mode": m}
 
 
 @app.get("/api/wallpaper", include_in_schema=False)

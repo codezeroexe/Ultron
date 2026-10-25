@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let locator = Locator()
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
-    var talk, presence, corner, captions, mute, restart, startStop, login, persona: NSMenuItem!
+    var talk, presence, corner, captions, mute, restart, startStop, login, persona, addressed: NSMenuItem!
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menu.delegate = self
@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         corner = add("Orb at top", #selector(toggleCorner))
         captions = add("Show captions", #selector(toggleCaptions))
         mute = add("Mute", #selector(muteMic))
+        addressed = add("Answer only when addressed", #selector(toggleAddressed))
         persona = add("Personality", #selector(noop))
         persona.submenu = NSMenu()
         menu.addItem(.separator())
@@ -103,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bubble.captionsChanged()
     }
     @objc func muteMic() { orb.setMic(false) }
+    @objc func toggleAddressed() { orb.setListen(orb.listenMode == "always" ? "addressed" : "always") }
     @objc func pickPersonality(_ i: NSMenuItem) { if let id = i.representedObject as? String { orb.setPersonality(id) } }
     @objc func toggleCorner() { orb.atTop.toggle() }
     @objc func togglePanel() { orb.visible ? orb.hide() : orb.show() }
@@ -122,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         corner.state = orb.atTop ? .on : .off
         captions.state = (UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true) ? .on : .off
         mute.isEnabled = orb.page.mic
+        addressed.state = orb.listenMode == "always" ? .off : .on
         persona.submenu?.removeAllItems()
         for p in orb.personalities {
             let i = NSMenuItem(title: p.name, action: #selector(pickPersonality(_:)), keyEquivalent: "")

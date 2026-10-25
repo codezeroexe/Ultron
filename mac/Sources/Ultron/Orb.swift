@@ -42,6 +42,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     /// The personality the page reports (0.7.4), the list for the menu, and its accent colour for the menu-bar ring.
     private(set) var personality = "ultron", accent: NSColor?
     private(set) var personalities: [(id: String, name: String)] = []
+    /// 0.9.1: "addressed" (answer only when meant for Ultron) or "always".
+    private(set) var listenMode = "addressed"
     var onState: (() -> Void)?
     /// Caption / approval messages from the page, for the bubble.
     var onBubble: (([String: Any]) -> Void)?
@@ -295,6 +297,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         onState?()
     }
 
+    func setListen(_ mode: String) { listenMode = mode; js("ultron.setListen('\(mode == "always" ? "always" : "addressed")')") }
+
     /// Menu pick: the page asks the server, which switches every session and answers with the new look.
     func setPersonality(_ id: String) {
         let q = String(data: (try? JSONEncoder().encode(id)) ?? Data(), encoding: .utf8) ?? "\"\""
@@ -332,6 +336,8 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                              connected: msg["connected"] as? Bool ?? false)
             onState?()
         case "caption", "approval", "approval_done": onBubble?(msg)
+        case "listen":
+            listenMode = msg["mode"] as? String ?? listenMode
         case "personality":
             personality = msg["id"] as? String ?? personality
             if let all = msg["all"] as? [[String: Any]] {

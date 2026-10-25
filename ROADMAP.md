@@ -337,14 +337,16 @@ Plan: `plans/local-first.md`.
 - Internet, no Claude: weather (Open-Meteo), news (RSS on the user's topics), commute time (Apple Maps), self-hosted search (SearXNG) with local answers, read and summarise a web page.
 - Done when: weather, news, maths, a search question and a timer all work without Claude.
 
-### 0.9-alpha: Decision layer (planned)
+### 0.9-alpha: Decision layer (first part built 2026-10-25, not yet measured on the Mac)
+Built: `talker/server/router.py`: typed questions (pick one, yes/no) answered by the local talker model with the answer letter's probability from llama-server's logprobs, so no new model yet; a careful default on doubt or error. Jobs wired: "is this meant for Ultron?" (0.9.1). Ready but not wired: job size (unit, squad, legion). Benchmark: `talker/server/router_bench.py` (24 addressee cases, 8 job sizes). Still to do: compare Laya, Arch-Router and Apple's on-device model behind the same interface; the "mm-hmm" interruption question.
 Plan: `plans/local-first.md`. A small decision model picks from fixed options with a probability instead of writing text.
 - Benchmark Laya (open, about 421M parameters), Arch-Router 1.5B and Apple's on-device model (Foundation Models framework: free, already on the Mac, typed answers; may run partly on the Neural Engine and leave the graphics chip to the voice) against the talker deciding, on recorded requests: accuracy, speed on the M4, memory beside the voice.
 - Jobs: which rung handles a request (quick action, local tool, local unit, saved script, Claude); which Claude model (Haiku, Sonnet, Opus); is "mm-hmm" a real interruption.
 - Rules: it can only make Ultron more careful (allow to ask, never ask to allow); low confidence goes up a rung, never down.
 - Done when: routing beats the talker on the test set and adds under 60 ms per turn.
 
-### 0.9.1-alpha: Who's talking, and to whom (planned)
+### 0.9.1-alpha: Who's talking, and to whom (built 2026-10-25 without the speaker check, not yet tried on the Mac)
+Built (`talker/server/listen.py`): "Answer only when addressed" (default on; menu toggle, `POST /api/listen/addressed|always`). A turn passes on the wake word (any personality's name), within 20 s of Ultron's last reply or the last turn for it, right after the mic is turned on, while an approval is up, when typed, or when the decision layer isn't confidently sure it's room talk; otherwise it is dropped and shown faintly in the full view. Text input in the full view (`POST /api/say`); typed text never answers a voice approval. Checks: `listen.py` self-test, `test_e2e.py --listen` on the Mac. Not built: the speaker check (voiceprint) and the text field in the native bubble.
 Plan: `plans/0.9.1-listening.md`.
 - Speaker check: a one-time voiceprint; turns from anyone else are dropped. Voice approvals require it.
 - Addressee check: the wake word starts a conversation; follow-ups within about 20 s need no name; otherwise the decision layer asks "is this meant for Ultron?".

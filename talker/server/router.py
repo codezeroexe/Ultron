@@ -1,0 +1,97 @@
+"""Decision layer (0.9): small typed questions answered with a probability, not free text. It asks the local talker
+model (llama-server) for one letter and reads the letter's probability from the logprobs, so it needs no extra
+model; another backend (Laya, Arch-Router, Apple's on-device model) can replace `_ask` later.
+Rules: a decision can only make Ultron more careful. Low confidence is treated as the careful answer (answer the
+turn rather than drop it; ask before heavy work rather than start it), never the reverse. It never approves.
+    yes_no(question, text) -> (bool, p)          pick(question, options, text) -> (option, p)"""
+import json
+import math
+import os
+import time
+import urllib.request
+
+from loguru import logger
+
+LLM_URL = os.getenv("ULTRON_LLM_URL", "http://127.0.0.1:8080/v1")
+LETTERS = "ABCDEFGH"
+
+
+def _ask(prompt, n, timeout=2.0):
+    """{letter: probability} for the first token of the reply, over the first n letters."""
+    body = json.dumps({"model": "ultron", "messages": [{"role": "user", "content": prompt}], "max_tokens": 1,
+                       "temperature": 0, "logprobs": True, "top_logprobs": 10}).encode()
+    req = urllib.request.Request(LLM_URL + "/chat/completions", body, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        d = json.load(r)
+    c = d["choices"][0]
+    probs = {L: 0.0 for L in LETTERS[:n]}
+    for t in ((c.get("logprobs") or {}).get("content") or [{}])[0].get("top_logprobs") or []:
+        L = t["token"].strip().strip("()*.:").upper()
+        if L in probs:
+            probs[L] += math.exp(t["logprob"])
+    if not any(probs.values()):  # no logprobs from this server: trust the text, at a modest confidence
+        L = (c["message"].get("content") or "").strip().strip("()*.:").upper()[:1]
+        if L in probs:
+            probs[L] = 0.6
+    total = sum(probs.values()) or 1
+    return {k: v / total for k, v in probs.items()}
+
+
+def pick(question, options, text, context="", default=None):
+    """The option the model picks for `text`, and its probability. On any error: (default or options[-1], 0)."""
+    opts = "\n".join(f"{LETTERS[i]}) {o}" for i, o in enumerate(options))
+    prompt = (f"{context}\n\n" if context else "") + f"{question}\n\nText: \"{text}\"\n\n{opts}\n\nAnswer with the letter only."
+    t0 = time.monotonic()
+    try:
+        probs = _ask(prompt, len(options))
+    except Exception as e:
+        logger.warning(f"router: {e}")
+        return (default if default is not None else options[-1]), 0.0
+    L = max(probs, key=probs.get)
+    logger.debug(f"router {question[:40]!r} -> {options[LETTERS.index(L)]} p={probs[L]:.2f} in {(time.monotonic() - t0) * 1000:.0f} ms")
+    return options[LETTERS.index(L)], probs[L]
+
+
+def yes_no(question, text, context=""):
+    o, p = pick(question, ["yes", "no"], text, context, default="yes")
+    return o == "yes", p
+
+
+ADDRESSED = ("Someone near a voice assistant said this. Is it meant for the assistant (a question, request or reply to it), "
+             "rather than talk with another person, a phone call, singing, TV or reading aloud?")
+
+
+def addressed(text, recent=""):
+    """Is this turn meant for Ultron? Careful answer on doubt: yes (answering by mistake beats ignoring the user)."""
+    ctx = f"The assistant last said: \"{recent}\"" if recent else ""
+    yes, p = yes_no(ADDRESSED, text, ctx)
+    return (yes or p < 0.8), p  # drop only a confident no
+
+
+TIERS = ["a quick lookup or one simple action", "medium work: several sources, a few files, a short report",
+         "heavy work: writing or changing a lot of code, long research, many documents"]
+
+
+def tier(brief):
+    """'unit', 'squad' or 'legion' for a task brief, with p. Only a confident heavy answer counts (then Ultron asks
+    first); doubt starts with a unit, which can still ask to go up."""
+    o, p = pick("How big is this job for an AI worker on the user's Mac?", TIERS, brief, default=TIERS[0])
+    t = ["unit", "squad", "legion"][TIERS.index(o)]
+    return (t if p >= 0.85 else "unit"), p
+
+
+if __name__ == "__main__":  # self-check with a fake model
+    import router as R
+    R._ask = lambda prompt, n, timeout=2.0: {"A": 0.1, "B": 0.9} if "TV" in prompt and "telly" in prompt else {"A": 0.95, "B": 0.05}
+    assert R.addressed("what's the weather") == (True, 0.95)
+    assert R.addressed("I watched it on the telly")[0] is False
+    R._ask = lambda prompt, n, timeout=2.0: {"A": 0.4, "B": 0.6}
+    assert R.addressed("hmm maybe")[0] is True  # unsure: answer
+    R._ask = lambda prompt, n, timeout=2.0: {"A": 0.02, "B": 0.03, "C": 0.95}
+    assert R.tier("rewrite my app in Rust") == ("legion", 0.95)
+    R._ask = lambda prompt, n, timeout=2.0: {"A": 0.3, "B": 0.1, "C": 0.6}
+    assert R.tier("something")[0] == "unit"  # not sure it's heavy: start small
+    def boom(*a, **k): raise OSError("down")
+    R._ask = boom
+    assert R.addressed("anything") == (True, 0.0) and R.tier("x") == ("unit", 0.0)  # model down: careful defaults
+    print("check ok")

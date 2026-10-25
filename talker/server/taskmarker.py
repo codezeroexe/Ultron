@@ -174,7 +174,8 @@ class ControlWords(FrameProcessor):
         elif isinstance(frame, BotStoppedSpeakingFrame):
             self.speaking, self.quiet_at = False, time.monotonic()
         # A unit waiting for permission: the user's own whole-sentence yes / always / no answers it.
-        if (isinstance(frame, TranscriptionFrame) and not self.speaking and time.monotonic() - self.quiet_at > ECHO_SECS
+        if (isinstance(frame, TranscriptionFrame) and frame.user_id != "typed"  # typed text never answers a voice approval
+                and not self.speaking and time.monotonic() - self.quiet_at > ECHO_SECS
                 and (answer := await gate.voice(frame.text))):
             logger.info(f"Approval by voice ({frame.text.strip()!r}): {answer}")
             await self.push_frame(TTSSpeakFrame(SAID[answer]))

@@ -6,7 +6,10 @@ median reply under LIMIT s, and Ultron's audio stops within 0.3 s when talked ov
     uv run python test_e2e.py --speed [limit]
 Personality: says "Switch to JARVIS." and a question; checks the switch, that nothing is said for it, and a reply, then
 switches back to the personality that was on.
-    uv run python test_e2e.py --personality"""
+    uv run python test_e2e.py --personality
+Listening (0.9.1): in "answer only when addressed" mode, room talk gets no answer, "Ultron, ..." does, and typed
+text goes in like speech.
+    uv run python test_e2e.py --listen"""
 import asyncio
 import json
 import sys
@@ -91,10 +94,11 @@ def phrases_wav(path, phrases, gaps):
     out.writeframes(b"\0\0" * 16000 * 3)
     with tempfile.TemporaryDirectory() as d:
         for i, (q, gap) in enumerate(zip(phrases, gaps)):
-            f = f"{d}/q{i}.wav"
-            subprocess.run(["say", "-o", f, "--data-format=LEI16@16000", q], check=True)
-            w = wave.open(f)
-            out.writeframes(w.readframes(w.getnframes()))
+            if q:  # an empty phrase is just its gap
+                f = f"{d}/q{i}.wav"
+                subprocess.run(["say", "-o", f, "--data-format=LEI16@16000", q], check=True)
+                w = wave.open(f)
+                out.writeframes(w.readframes(w.getnframes()))
             out.writeframes(b"\0\0" * int(16000 * gap))
     out.close()
 
@@ -105,6 +109,35 @@ def speed_wav(path):
 
 
 API = "http://localhost:7860/api/personality"
+
+
+async def listen_check():
+    import tempfile
+    base = "http://localhost:7860/api"
+    was = json.load(urllib.request.urlopen(base + "/listen"))["mode"]
+    urllib.request.urlopen(urllib.request.Request(base + "/listen/addressed", b"", method="POST"))
+
+    async def typed_later():
+        await asyncio.sleep(30)
+        urllib.request.urlopen(urllib.request.Request(base + "/say", json.dumps({"text": "What is twelve times seven?"}).encode(),
+                                                      {"Content-Type": "application/json"}))
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+            # 25 s of quiet first, so the conversation window from the summon has closed
+            phrases_wav(f.name, ["", "I told my brother the movie was really boring.", "Ultron, what day is it today?"], [22, 9, 9])
+            typer = asyncio.ensure_future(typed_later())
+            seen = await main(f.name, 52, check=False)
+            await typer
+    finally:
+        urllib.request.urlopen(urllib.request.Request(f"{base}/listen/{was}", b"", method="POST"))
+    ignored = [d["text"] for k, d in seen if k == "server-message" and d.get("type") == "ignored"]
+    heard = [d["text"] for k, d in seen if k == "user-transcription"]
+    spoken = " ".join(d["text"] for k, d in seen if k == "bot-tts-text")
+    assert any("brother" in t for t in ignored), f"room talk was not dropped: ignored={ignored} heard={heard}"
+    assert any("day" in t.lower() for t in heard), f"the addressed question was not heard: {heard}"
+    assert spoken, "no answer to the addressed question"
+    assert "84" in spoken or "eighty" in spoken.lower(), f"typed maths not answered: {spoken!r}"
+    print(f"check ok (dropped {len(ignored)}, mode back to {was})")
 
 
 async def personality_check():
@@ -150,7 +183,9 @@ async def speed(limit):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--personality":
+    if sys.argv[1] == "--listen":
+        asyncio.run(listen_check())
+    elif sys.argv[1] == "--personality":
         asyncio.run(personality_check())
     elif sys.argv[1] == "--speed":
         asyncio.run(speed(float(sys.argv[2]) if len(sys.argv) > 2 else 2.0))
