@@ -223,7 +223,7 @@ func eta(_ lat: Double, _ lon: Double, _ dest: String) -> Never {
     MKLocalSearch(request: s).start { r, _ in found.v = .some(r?.mapItems.first) }
     guard wait(15, { found.v != nil }), let hit = found.v, let to = hit else { fail("Can't find \(dest).") }
     let d = MKDirections.Request()
-    d.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)))
+    d.source = MKMapItem(location: CLLocation(latitude: lat, longitude: lon), address: nil)
     d.destination = to
     d.transportType = .automobile
     let travel = Box<Double?>()
@@ -419,7 +419,7 @@ func fmRun(_ instructions: String, _ prompt: String, _ maxTokens: Int?, _ secs: 
     Task.detached {
         do {
             let session = instructions.isEmpty ? LanguageModelSession() : LanguageModelSession(instructions: instructions)
-            let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: maxTokens)
+            let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: maxTokens)
             let r = try await session.respond(to: prompt, options: options)
             box.set(["text": r.content])
         } catch {
