@@ -144,6 +144,7 @@ def valid(action, value):
 # Registered by tools.py: action -> (valid(value) -> bool, run(value) -> spoken line, asks(value) -> bool)
 EXTRA = {}
 EXTRA_RULES = []  # (compiled whole-utterance regex, (action, value or group number)), tried before "open <app>"
+WRAP = []  # ---- 0.16 undo ---- wrap(action, value, fn) -> fn, applied to every run (undo.py records reversals)
 
 
 def register(action, valid_fn, run_fn, rules=(), asks=lambda v: False):
@@ -166,7 +167,10 @@ def run(action, value):
         _log(action, value, "rejected")
         return "Can't do that."
     try:
-        result = (_RUN[action] if action in _RUN else EXTRA[action][1])(str(value))
+        fn = _RUN[action] if action in _RUN else EXTRA[action][1]
+        for w in WRAP:  # ---- 0.16 undo ---- (undo.py journals how to reverse a change)
+            fn = w(action, str(value), fn)
+        result = fn(str(value))
     except Exception as e:  # a tool's own failure is a spoken line, never a crash of the turn
         result = f"That failed: {str(e)[:80]}"
     _log(action, str(value), result)

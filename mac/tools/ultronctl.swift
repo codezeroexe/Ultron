@@ -8,6 +8,8 @@
 //   eta <lat> <lon> <destination>    whois <phone or email>   (0.18: the contact a Messages handle belongs to)
 //   app list | app read <app> | app click <app> <element> | type <text> | key <combo, e.g. cmd+s>   (0.10, Accessibility)
 //   fm status | fm ask | fm pick | fm serve   (0.19, Apple's on-device model; JSON in and out, see the fm block)
+//   context (the front app, window title, selected text; never a password field) | unremind <title>   (0.16)
+//   remind <title> [due ISO, or ""] [link]   (0.16: the link goes in the reminder's URL and notes)
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -148,7 +150,7 @@ func reminders() -> Never {
     })
 }
 
-func remind(_ title: String, _ due: String?) -> Never {
+func remind(_ title: String, _ due: String?, _ link: String? = nil) -> Never {
     guard access(.reminder) else { fail("No reminders access. Allow Ultron in System Settings, Privacy and Security, Reminders.") }
     guard let list = store.defaultCalendarForNewReminders() else { fail("No reminders list found.") }
     let r = EKReminder(eventStore: store)
@@ -158,6 +160,7 @@ func remind(_ title: String, _ due: String?) -> Never {
         r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: d)
         r.addAlarm(EKAlarm(absoluteDate: d))
     }
+    if let l = link, !l.isEmpty { r.url = URL(string: l); r.notes = l }  // 0.16: "remind me about this page"
     do { try store.save(r, commit: true) } catch { fail("Couldn't save the reminder.") }
     out("ok")
 }
@@ -486,6 +489,46 @@ func fmMain(_ a: [String]) -> Never {
 }
 #endif
 // ---- end 0.19 fm ----
+// ---- 0.16 context ----
+/// The front app and, with Accessibility, its focused window's title and the selected text. A password field
+/// (role or subrole AXSecureTextField) is never read: only "secure": true comes back. The backend treats all of
+/// this as data, never instructions.
+func context() -> Never {
+    guard let front = NSWorkspace.shared.frontmostApplication else { fail("No app is in front.") }
+    var d: [String: Any] = ["app": front.localizedName ?? "", "bundle": front.bundleIdentifier ?? "",
+                            "window": "", "selection": "", "secure": false, "ax": false]
+    guard trusted() else { json(d) }
+    d["ax"] = true
+    let root = AXUIElementCreateApplication(front.processIdentifier)
+    if let w = attr(root, kAXFocusedWindowAttribute), let t = attr(w as! AXUIElement, kAXTitleAttribute) as? String {
+        d["window"] = String(t.prefix(300))
+    }
+    if let f = attr(root, kAXFocusedUIElementAttribute) {
+        let e = f as! AXUIElement
+        let role = attr(e, kAXRoleAttribute) as? String ?? "", sub = attr(e, kAXSubroleAttribute) as? String ?? ""
+        if role == "AXSecureTextField" || sub == "AXSecureTextField" { d["secure"] = true }
+        else if let s = attr(e, kAXSelectedTextAttribute) as? String { d["selection"] = String(s.prefix(20000)) }
+    }
+    json(d)
+}
+
+/// Delete the newest open reminder with this title (exact, else containing it). Prints what it was, so undo can put it back.
+func unremind(_ title: String) -> Never {
+    guard access(.reminder) else { fail("No reminders access. Allow Ultron in System Settings, Privacy and Security, Reminders.") }
+    let items = Box<[EKReminder]>()
+    store.fetchReminders(matching: store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)) { items.v = $0 ?? [] }
+    guard wait(15, { items.v != nil }) else { fail("Reminders didn't answer.") }
+    let t = title.lowercased()
+    let all = (items.v ?? []).sorted { ($0.creationDate ?? Date.distantPast) > ($1.creationDate ?? Date.distantPast) }
+    guard let r = all.first(where: { ($0.title ?? "").lowercased() == t }) ?? all.first(where: { ($0.title ?? "").lowercased().contains(t) }) else {
+        fail("No reminder called \(title).")
+    }
+    let due = r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
+    let info: [String: Any] = ["title": r.title ?? "", "due": due.map { iso.string(from: $0) } ?? "", "notes": r.notes ?? ""]
+    do { try store.remove(r, commit: true) } catch { fail("Couldn't delete the reminder.") }
+    json(info)
+}
+// ---- end 0.16 context ----
 
 // MARK: main
 let a = Array(CommandLine.arguments.dropFirst())
@@ -497,7 +540,9 @@ case "keylight" where !arg1.isEmpty: keyLight(arg1)
 case "lock": lock()
 case "events" where a.count == 3: events(a[1], a[2])
 case "reminders": reminders()
-case "remind" where a.count >= 2: remind(a[1], a.count > 2 ? a[2] : nil)
+case "remind" where a.count >= 2: remind(a[1], a.count > 2 ? a[2] : nil, a.count > 3 ? a[3] : nil)
+case "context": context()  // 0.16
+case "unremind" where a.count == 2: unremind(a[1])  // 0.16
 case "contact" where a.count == 2: contact(a[1])
 case "whois" where a.count == 2: whois(a[1])  // 0.18
 case "define" where a.count == 2: define(a[1])

@@ -742,3 +742,28 @@ async def approve(action, value, unit="Ultron"):  # noqa: F811  wraps the approv
     except OSError:
         pass
     return ok
+
+
+# ---- 0.16 context ----
+# What the user is looking at (context.py: read only when asked, always as data) and undo for the last change
+# (undo.py: mac_actions.run journals each change through M.WRAP). The context phrases go before the others, so
+# "remind me about this page" isn't a plain reminder and "what does this mean" isn't a definition.
+import context  # noqa: E402
+import undo  # noqa: E402
+
+CONTEXT_TOOLS = [
+    ("context", context.valid, context.run, context.PHRASES, lambda v: False, context.HELP),
+    ("undo", lambda v: v == "last", undo.run, undo.PHRASES, undo.asks, undo.HELP),
+    ("unremind", _TEXT, undo.unremind, undo.UNREMIND, lambda v: True, undo.UNREMIND_HELP),
+]
+TOOLS += CONTEXT_TOOLS
+NEVER_REMEMBER |= {"undo", "unremind"}  # the same "undo" reverses different things; deleting always asks
+M.WRAP.append(undo.wrap)
+for _name, _valid, _run, _phrases, _asks, _help in CONTEXT_TOOLS:
+    M.register(_name, _valid, _run, asks=_asks)
+    _rules = [(re.compile(M._PRE + "(?:" + _rx + ")" + M._POST, re.I), (_name, _val)) for _rx, _val in _phrases]
+    if _name == "context":
+        M.EXTRA_RULES[:0] = _rules
+    else:
+        M.EXTRA_RULES.extend(_rules)
+# ---- end 0.16 context ----
