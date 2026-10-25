@@ -40,7 +40,9 @@ def _ask(prompt, n, timeout=2.0):
 def pick(question, options, text, context="", default=None):
     """The option the model picks for `text`, and its probability. On any error: (default or options[-1], 0)."""
     opts = "\n".join(f"{LETTERS[i]}) {o}" for i, o in enumerate(options))
-    prompt = (f"{context}\n\n" if context else "") + f"{question}\n\nText: \"{text}\"\n\n{opts}\n\nAnswer with the letter only."
+    # Fixed part first, the changing text last: llama-server reuses the already-read start of the prompt.
+    prompt = (f"{question}\n\n{opts}\n\nAnswer with the letter only.\n\n" + (f"{context}\n" if context else "")
+              + f"Text: \"{text}\"")
     t0 = time.monotonic()
     try:
         probs = _ask(prompt, len(options))
