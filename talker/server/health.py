@@ -139,10 +139,14 @@ class Talker:
         return self.proc is None or self.proc.poll() is None
 
     async def check(self):
+        if self.state == "parked":  # 0.14: stopped on purpose (idle in Saver), not a crash
+            return
         got = await asyncio.to_thread(self.probe, self.url)
         if got == "down":  # a blip is not an outage
             await asyncio.sleep(self.retry_secs)
             got = await asyncio.to_thread(self.probe, self.url)
+        if self.state == "parked":  # parked while the probe ran
+            return
         now = self.clock()
         if got == "ok":
             self.restarted_at = None
@@ -168,6 +172,17 @@ class Talker:
         """Stop the old llama-server (only one this backend started), then start a new one on the same port."""
         port = urlparse(self.url).port or 8080
         logger.warning(f"Health: talker not answering on port {port}, restarting llama-server")
+        self._stop()
+        try:
+            self.proc = self.spawn(llama_cmd(self.model, port))
+            return True
+        except OSError as e:
+            logger.error(f"Health: could not start llama-server: {e}")
+            self.proc = None
+            return False
+
+    def _stop(self):
+        """End the llama-server: the one this module started, else run.sh's (checked to really be llama-server)."""
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
@@ -177,13 +192,36 @@ class Talker:
         elif self.pid and self.is_llama(self.pid):
             stop_pid(self.pid)
         self.pid = None
+
+    # ---- 0.14 power: idle unload (unload.py) ----
+    # llama-server can't drop its model and keep running, so "unload" stops the process this backend owns. The state
+    # "parked" tells check() it was stopped on purpose: no restart, no restart counted. unpark() starts it again with
+    # run.sh's command; check() then treats it as a restart that is loading the model.
+    def can_park(self):
+        return bool(self.owned and self.model) and self.state == "ok"
+
+    def park(self):
+        if not self.can_park():
+            return False
+        self._set("parked", "stopped while idle to save power; starts again on the next turn")  # before stopping
+        self._stop()
+        return True
+
+    def unpark(self):
+        if self.state != "parked":
+            return False
+        port = urlparse(self.url).port or 8080
         try:
             self.proc = self.spawn(llama_cmd(self.model, port))
-            return True
         except OSError as e:
-            logger.error(f"Health: could not start llama-server: {e}")
+            logger.error(f"Health: could not start llama-server again: {e}")
             self.proc = None
+            self._set("down", "llama-server would not start; see llama-server.log")
             return False
+        self.restarted_at = self.clock()
+        self._set("restarting", "waking the model after an idle unload")
+        return True
+    # ---- end 0.14 power ----
 
     def close(self):
         """Server shutdown: end the llama-server this module started (run.sh ends its own)."""
@@ -311,7 +349,7 @@ class Monitor:
                  "worker": {"state": self.worker[0], "detail": self.worker[1]},
                  "server": {"state": "ok", "detail": f"up {round((time.time() - self.started) / 60)} min"},
                  "battery": self.batt}
-        ok = talker["state"] == "ok" and tts in ("ok", "idle") and self.worker[0] == "ok"
+        ok = talker["state"] in ("ok", "parked") and tts in ("ok", "idle") and self.worker[0] == "ok"
         return {"ok": ok, "parts": parts, "fallback": {"on": cloud() is not None, "last_session": dict(LAST)},
                 "checked": round(time.time() - self.checked) if self.checked else None}
 
@@ -427,6 +465,23 @@ if __name__ == "__main__":  # self-check: a fake llama-server on localhost, fake
         a = Talker(url, owned=False, clock=clock, retry_secs=0, spawn=lambda cmd: spawned.append(cmd) or Proc())
         await a.check()
         assert a.state == "down" and "left alone" in a.detail and len(spawned) == 4
+
+        # 0.14: parked on purpose (idle unload): stopped, never restarted by the checks, started again by unpark()
+        srv = Server(srv.port)
+        p = Talker(url, owned=True, model="/m/talker.gguf", clock=clock, retry_secs=0,
+                   spawn=lambda cmd: spawned.append(cmd) or Proc())
+        p.proc = Proc()
+        assert not p.park()  # state unknown: only an answering talker is parked
+        await p.check()
+        assert p.can_park() and p.park() and p.state == "parked" and not p.proc.alive
+        srv.close()
+        now[0] += 30
+        await p.check()
+        assert p.state == "parked" and len(spawned) == 4 and not p.restarts  # no restart, none counted
+        assert not a.park()  # someone else's llama-server is never stopped
+        assert p.unpark() and p.state == "restarting" and len(spawned) == 5 and spawned[-1] == llama_cmd("/m/talker.gguf", srv.port)
+        await p.check()
+        assert p.state == "restarting" and len(spawned) == 5  # loading: no second start
 
         # TTS workers, the worker, the report
         class Tts:

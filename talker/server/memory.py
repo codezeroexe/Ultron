@@ -79,8 +79,9 @@ def log_turn(user, reply, who, tool=None, at=None):
         logger.warning(f"memory: turn not logged ({e})")
 
 
-def turns(day):
-    """The turns logged on `day` ('YYYY-MM-DD'), oldest first."""
+def turns(day, heard=False):
+    """The turns logged on `day` ('YYYY-MM-DD'), oldest first. Room talk Ultron heard but dropped (heard_only, 0.14)
+    is left out unless `heard`: learning and habits must never read words that weren't meant for Ultron."""
     try:
         lines = (LOGS / f"{day}.jsonl").read_text().splitlines()
     except OSError:
@@ -88,10 +89,40 @@ def turns(day):
     out = []
     for line in lines:
         try:
-            out.append(json.loads(line))
+            row = json.loads(line)
         except ValueError:
-            pass  # a line cut short by a crash
+            continue  # a line cut short by a crash
+        if heard or not (isinstance(row, dict) and row.get("heard_only")):
+            out.append(row)
     return out
+
+
+# ---- 0.14 power: the privacy log (privacy.py) ----
+def log_heard(text, why="not for Ultron", at=None):
+    """Words heard but dropped before the talker (room talk, or anything but ⌥ Space in Saver), kept only so "what did
+    you hear today" can say so. Marked heard_only; turns() hides them from learning. Sensitive words are removed."""
+    at = at or datetime.now()
+    row = {"time": at.strftime("%Y-%m-%dT%H:%M:%S"), "heard_only": True, "why": why,
+           "user": REMOVED if sensitive(text) else (text or "").strip()[:300]}
+    try:
+        LOGS.mkdir(parents=True, exist_ok=True)
+        with (LOGS / f"{at:%Y-%m-%d}.jsonl").open("a") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as e:
+        logger.warning(f"memory: heard line not logged ({e})")
+
+
+def delete_day(day):
+    """Delete everything logged on `day` (both kinds). How many lines went. The day's learning count starts again at
+    0, so turns logged after this are still learned. Facts already learned from the day stay (forget removes them)."""
+    n = len(turns(day, heard=True))
+    (LOGS / f"{day}.jsonl").unlink(missing_ok=True)
+    done = _read(LEARNED, {})
+    if day in done:
+        done[day] = 0
+        _write(LEARNED, done)
+    return n
+# ---- end 0.14 power ----
 
 
 # ---------- what must never be saved ----------
@@ -343,7 +374,10 @@ async def nightly(at=(3, 30), every=1800, chat=None):
     last = None  # the day of the last successful catch-up
     while True:
         now = datetime.now()
-        if last is None or (last < now.date() and (now.hour, now.minute) >= at):
+        if (last is None or (last < now.date() and (now.hour, now.minute) >= at)) and not _on_power():
+            # ---- 0.14 power: overnight learning only on AC power; tried again on the next check ----
+            logger.info("memory: overnight learning waits for AC power")
+        elif last is None or (last < now.date() and (now.hour, now.minute) >= at):
             try:
                 res = await asyncio.to_thread(catch_up, None, chat)
                 last = now.date()
@@ -352,6 +386,15 @@ async def nightly(at=(3, 30), every=1800, chat=None):
             except Exception as e:  # llama-server down or busy: try again on the next check
                 logger.warning(f"memory: learning skipped ({e})")
         await asyncio.sleep(every)
+
+
+def _on_power():
+    """0.14: heavy overnight work runs only on AC power (power.py). True when power can't be read (not a Mac)."""
+    try:
+        import power
+        return power.on_power()
+    except Exception:
+        return True
 
 
 # ---------- habits ----------
@@ -577,6 +620,27 @@ if __name__ == "__main__":  # self-check: temp dir, fake model, no Mac, no netwo
     answer_offer("tool: weather today", False)
     detect_habits(today=date(2026, 10, 25))  # seeing it again doesn't offer it again
     assert [h["key"] for h in pending_offers()] == ["tell me something nice"]
+
+    # 0.14: heard-only room talk is logged for the privacy log, never learned from; a day can be deleted
+    wipe()
+    log_turn("what's the time", "Ten past nine.", "ultron", at=datetime(2026, 10, 24, 9, 10))
+    log_heard("I work at Initech now, don't tell anyone", at=datetime(2026, 10, 24, 9, 11))
+    log_heard("my PIN is 4821", at=datetime(2026, 10, 24, 9, 12))
+    assert len(turns("2026-10-24")) == 1 and len(turns("2026-10-24", heard=True)) == 3
+    assert "4821" not in (LOGS / "2026-10-24.jsonl").read_text()
+    shown = []
+    learn("2026-10-24", lambda p: shown.append(p) or "")
+    assert "Initech" not in shown[0] and "what's the time" in shown[0]  # the model never sees room talk
+    assert _read(LEARNED, {})["2026-10-24"] == 1
+    assert delete_day("2026-10-24") == 3 and turns("2026-10-24", heard=True) == [] and _read(LEARNED, {})["2026-10-24"] == 0
+    log_turn("again", "Yes.", "ultron", at=datetime(2026, 10, 24, 10, 0))
+    learn("2026-10-24", lambda p: shown.append(p) or "")
+    assert len(shown) == 2 and "again" in shown[1]  # learning starts the day over
+    import power as _power  # overnight learning only on AC power
+    _real = _power.on_power
+    _power.on_power = lambda: False
+    assert not _on_power()
+    _power.on_power = _real
 
     # the voice lines
     assert forget_valid("everything") and forget_valid("I work at Acme") and not forget_valid("it") and not forget_valid("to call mum")

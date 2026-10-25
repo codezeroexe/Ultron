@@ -249,3 +249,14 @@ if bad:
     raise SystemExit("writing phrase check failed:\n" + "\n".join(bad))
 print(f"writing phrases ok ({len(W)} phrases)")
 # ---- end 0.17 apps ----
+# ---- 0.14 power ----
+P14 = {"saver mode": ("power", "saver"), "switch to balanced mode": ("power", "balanced"), "power mode auto": ("power", "auto"),
+       "full power mode": ("power", "plugged"), "what is the power mode": ("power", "status"),
+       "what did you hear today": ("privacy", "today"), "delete what you heard today": ("privacy", "delete")}
+bad = [f"  {s!r}: got {M.parse_quick(s)}, want {w}" for s, w in P14.items() if M.parse_quick(s) != w]
+if bad:
+    raise SystemExit("0.14 phrase check failed:\n" + "\n".join(bad))
+assert M.needs_ask("privacy", "delete") and not M.needs_ask("privacy", "today") and not M.needs_ask("power", "saver")
+assert tools._remember_key("privacy", "delete") is None  # deleting the privacy log asks every time
+print(f"power and privacy phrases ok ({len(P14)})")
+# ---- end 0.14 power ----

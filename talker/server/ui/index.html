@@ -326,7 +326,7 @@ async function pollUsage() {
 }
 function drawHealth(h) {
   const parts = Object.entries(h.parts || {}).filter(([, v]) => v && v.state), name = k => k === "worker" ? "Claude" : k;
-  const bad = parts.filter(([, v]) => !["ok", "idle"].includes(v.state)), cloud = (h.fallback?.last_session || {}).where === "cloud";
+  const bad = parts.filter(([, v]) => !["ok", "idle", "parked"].includes(v.state)), cloud = (h.fallback?.last_session || {}).where === "cloud";
   const down = bad.some(([k, v]) => k === "talker" && !["starting", "restarting"].includes(v.state));
   $("hp").querySelector("b").style.background = !bad.length ? "var(--green)" : down && !cloud ? "#E24B4A" : "var(--amber)";
   const items = bad.map(([k, v]) => `${name(k)} ${v.state}`).concat(cloud ? ["talker on cloud"] : []);  // the first one shows, all in the tooltip
@@ -492,9 +492,20 @@ addEventListener("keydown", e => {
 // ponytail: frame cap on a 2D canvas; move the drawing to WebGL if the Mac still runs warm.
 const FPS = { speak: 60, think: 30, task: 30, listen: 30, idle: 20 };
 let lastDraw = -1e9;
+// ---- 0.14 power: the orb's motion follows the power mode (/api/power policy.orb): "full" always moves, "active" is
+// still while resting, "none" (Saver) never moves: one frame per state change, so nothing draws in between.
+let orbPower = "full", drawnState = "";
+async function pollPower() {
+  if (document.hidden) return;
+  try { const r = await fetch("/api/power"); if (r.ok) orbPower = (await r.json()).policy?.orb || "full"; } catch {}
+}
+setInterval(pollPower, 60e3); pollPower();
+const still = () => orbPower === "none" || (orbPower === "active" && orb.state === "idle");
+// ---- end 0.14 power ----
 (function draw(t) {
   requestAnimationFrame(draw);  // first, so one bad frame can't stop the orb for good
   if (morph && morphFrame(t)) lastDraw = t;  // every frame while the app morphs
-  else if (!hidden && t - lastDraw >= 1000 / (orb.mo ? 60 : FPS[orb.state] || 15) - 2) { lastDraw = t; orb.draw(t / 1000); }  // a personality entrance (orb.mo) runs at 60/s
+  else if (!hidden && !orb.mo && still()) { if (drawnState !== orb.state) { drawnState = orb.state; lastDraw = t; orb.draw(t / 1000); } }  // 0.14
+  else if (!hidden && t - lastDraw >= 1000 / (orb.mo ? 60 : FPS[orb.state] || 15) - 2) { lastDraw = t; drawnState = ""; orb.draw(t / 1000); }  // a personality entrance (orb.mo) runs at 60/s
 })(0);
 </script></body></html>

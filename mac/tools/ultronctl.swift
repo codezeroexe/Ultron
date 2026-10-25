@@ -7,11 +7,14 @@
 //   contact <name>                 define <word>                   ocr <image path>
 //   eta <lat> <lon> <destination>    whois <phone or email>   (0.18: the contact a Messages handle belongs to)
 //   app list | app read <app> | app click <app> <element> | type <text> | key <combo, e.g. cmd+s>   (0.10, Accessibility)
+//   inuse   (0.14: mic=0|1 camera=0|1, for quiet in calls)
 //   fm status | fm ask | fm pick | fm serve   (0.19, Apple's on-device model; JSON in and out, see the fm block)
 //   context (the front app, window title, selected text; never a password field) | unremind <title>   (0.16)
 //   remind <title> [due ISO, or ""] [link]   (0.16: the link goes in the reminder's URL and notes)
 //   selection: the selected text in the front app, as {"text", "app"}   (0.17 writing help, Accessibility)
 import AppKit
+import AVFoundation  // 0.14 inuse: the camera
+import CoreAudio  // 0.14 inuse: the mic
 import ApplicationServices
 import Carbon.HIToolbox
 import Contacts
@@ -542,6 +545,26 @@ func unremind(_ title: String) -> Never {
 }
 // ---- end 0.16 context ----
 
+// ---- 0.14 inuse: is another app using the mic or the camera (quiet in calls, talker/server/calls.py) ----
+// Prints "mic=1 camera=0"; "?" when the Mac can't say. No per-app list, so calls.py counts the mic only while
+// Ultron's own mic is off (with it on, the running mic could be Ultron itself).
+func inuse() -> Never {
+    var dev = AudioDeviceID(0)
+    var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                          mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var mic = "?"
+    if AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &dev) == noErr, dev != 0 {
+        var running = UInt32(0)
+        size = UInt32(MemoryLayout<UInt32>.size)
+        addr.mSelector = kAudioDevicePropertyDeviceIsRunningSomewhere
+        if AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &running) == noErr { mic = running != 0 ? "1" : "0" }
+    }
+    let camera = AVCaptureDevice.default(for: .video).map { $0.isInUseByAnotherApplication ? "1" : "0" } ?? "0"
+    out("mic=\(mic) camera=\(camera)")
+}
+// ---- end 0.14 inuse ----
+
 // MARK: main
 let a = Array(CommandLine.arguments.dropFirst())
 let arg1 = a.count > 1 ? a[1] : ""
@@ -565,6 +588,7 @@ case "app" where arg1 == "click" && a.count == 4: appClick(a[2], a[3])
 case "type" where a.count == 2: typeText(a[1])
 case "key" where a.count == 2: key(a[1])
 case "fm": fmCommand(a)  // 0.19
+case "inuse": inuse()  // 0.14
 case "selection": selection()  // 0.17
 case "eta" where a.count == 4: if let la = Double(a[1]), let lo = Double(a[2]) { eta(la, lo, a[3]) } else { fail("Bad coordinates.") }
 default: fail("usage: ultronctl bluetooth|nightshift on|off|status, keylight N|status, lock, events FROM TO, reminders, remind TITLE [DUE], contact NAME, define WORD, ocr PATH, eta LAT LON PLACE, fm status|ask|pick|serve")

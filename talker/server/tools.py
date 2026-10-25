@@ -652,6 +652,25 @@ TOOLS += [
 ]
 # ---- end 0.18 ----
 
+# ---- 0.14 power ----
+# Power modes (power.py: pin a mode or follow the battery) and the privacy log (privacy.py: what Ultron heard today;
+# deleting it asks every time and is in NEVER_REMEMBER, set below).
+import power  # noqa: E402
+import privacy  # noqa: E402
+TOOLS += [
+    ("power", lambda v: v in power.PINS or v == "status", power.say,
+     [(r"(?:switch to |go to |use |turn on )?(saver|balanced) mode|(?:power|battery) mode (saver|balanced)", 0),
+      (r"(?:switch to |go to |use )?(?:full power|plugged in) mode|power mode (?:full|plugged in)", "plugged"),
+      (r"power mode auto(?:matic)?|(?:let )?power mode follow the battery|follow the battery", "auto"),
+      (r"what(?:'s| is) (?:the |my )?power mode|which power mode(?: are you in)?|power mode status", "status")],
+     lambda v: False, "power status|saver|balanced|plugged|auto (Ultron's own power mode, not the Mac's)"),
+    ("privacy", lambda v: v in ("today", "delete"), privacy.run,
+     [(r"what did you hear today|what have you heard today|what did you (?:hear|keep) from today|show (?:me )?(?:the |my )?privacy log", "today"),
+      (r"(?:delete|erase|clear|wipe) (?:everything |all )?(?:what|that) you(?:'ve)? heard today|(?:delete|clear|erase) (?:today'?s |the )?privacy log", "delete")],
+     lambda v: v == "delete", "privacy today|delete (what Ultron heard today; delete always asks)"),
+]
+# ---- end 0.14 power ----
+
 
 # Phrase values: a fixed string, a group number (0 = the first group that matched), or a template with {0} / {n}.
 for name, valid, run, phrases, asks, _help in TOOLS:
@@ -674,7 +693,7 @@ def _remembered():
         return set()
 
 
-NEVER_REMEMBER = {"sendmail", "forget", "sendmessage"}  # asks every time, whatever the user said before (0.11: wiping memory, 0.18: texts)
+NEVER_REMEMBER = {"sendmail", "forget", "sendmessage", "privacy"}  # asks every time, whatever the user said before (0.11: wiping memory, 0.18: texts, 0.14: deleting the privacy log)
 
 
 def _remember_key(action, value):

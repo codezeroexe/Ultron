@@ -565,6 +565,61 @@ async def _start_proactive():
     proactive.HELPER.start()  # battery every 5 min, disk hourly, backup daily, leave-now only on days with a placed event
 # ---- end 0.18 ----
 
+# ---- 0.14 power: power modes, idle unload, quiet in calls, privacy log ----
+import calls  # noqa: E402
+import power  # noqa: E402
+import privacy  # noqa: E402
+import unload  # noqa: E402
+
+# Quiet in calls: routines and timers don't speak while another app uses the mic or camera (answers still do).
+routines.ENV.busy = calls.quiet_busy(routines.ENV.busy)
+helpers.announce = calls.quiet_announce(helpers.announce)
+proactive.quiet = calls.in_call
+
+
+@app.on_event("startup")
+async def _start_unload():
+    unload.start(busy=lambda: bool(TASKS.running))  # a running unit may be using the local model: never unload then
+
+
+@app.get("/api/power", include_in_schema=False)
+async def power_get():
+    r = await asyncio.to_thread(power.report)
+    return {**r, "policy": power.policy()}
+
+
+@app.post("/api/power", include_in_schema=False)
+async def power_post(d: dict, request: Request):
+    """{"event": "changed"} from the app (power source or Low Power Mode changed), or {"mode": saver|balanced|plugged|auto}."""
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    if d.get("event") == "changed":
+        power.POWER.event()
+    mode = d.get("mode")
+    if mode is not None:
+        if mode not in power.PINS:
+            return JSONResponse({"ok": False, "error": "unknown mode"}, 400)
+        await asyncio.to_thread(power.POWER.set_pin, mode)
+    return {"ok": True, **(await asyncio.to_thread(power.report))}
+
+
+@app.get("/api/privacy/today", include_in_schema=False)
+async def privacy_today(request: Request):
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    return await asyncio.to_thread(privacy.summary)
+
+
+@app.delete("/api/privacy/today", include_in_schema=False)
+async def privacy_delete(request: Request):
+    """Asks first, like the voice command (never "Always allow")."""
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    if not await tools.approve("privacy", "delete"):
+        return {"ok": False, "said": "Left it."}
+    return {"ok": True, "said": await asyncio.to_thread(privacy.say_delete)}
+# ---- end 0.14 power ----
+
 
 @app.post("/api/say", include_in_schema=False)
 async def say(d: dict):
