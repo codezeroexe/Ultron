@@ -280,6 +280,17 @@ Each check runs `test_e2e.py --speed` and the `TURN` stage timings before and af
   - Hermes 3 8B (Nous Research): trained to hold a character and follow the system prompt with few refusals, plus structured output. Best persona bet; slower first word.
   - Dolphin 8B: broadly uncensored, general purpose.
   - Stheno v3.2 8B: built for roleplay, strong character voice; older Llama 3 base, may be weaker on markers.
+  First run (2026-10-25, 3 runs per case, all models in one session; first word / first sentence median, markers right, out of character):
+  | Model | First word | First sentence | Markers | Out of character |
+  |---|---|---|---|---|
+  | Gemma 4 E4B retune (baseline) | 0.156 s | 0.544 s | 29/33 | 1/30 |
+  | Gemma 4 E4B instruct | 0.164 s | 0.631 s | 30/33 | 0/30 |
+  | Gemma 4 E2B instruct | 0.076 s | 0.282 s | 30/33 | 0/30 |
+  | Qwen3-4B instruct 2507 | 0.126 s | 0.393 s | 29/33 | 0/30 |
+  | Hermes 3 8B | 0.224 s | 0.866 s | 26/33 | 2/30 |
+  | Dolphin 3.0 8B | 0.236 s | 0.892 s | 23/33 | 1/30 |
+  | Stheno v3.2 8B | 0.229 s | 0.824 s | 22/33 | 0/30 |
+  Every model misses "Quit Safari." (writes `[mac: open Safari]` or `[mac: quit Safari]` instead of a task). Gemma 4 E2B is the lead candidate; still to do: a second run to confirm the timing (the baseline measured 0.082 s in an earlier run) and a live listen for character.
   Then time the winner on MLX instead of llama.cpp. Skipped: bigger MoE models such as Qwen3-30B-A3B (about 17 GB, too much beside the voice on a 24 GB Mac).
 - [ ] Orb cost in the real app with the new hologram orbs and a personality switch: CPU and graphics chip use, and the speed check with the app open (2.76 s median in 0.6, versus 1.2-1.8 s without). Move to WebGL only if it runs hot.
 - [ ] Pipecat upgrade from the pinned 0.0.8x: only if one of the checks above needs it (better interruptions and turn detection come with it). Its API changes often, so budget rework and rerun every self-test.
