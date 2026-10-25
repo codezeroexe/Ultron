@@ -26,10 +26,9 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     private let web: WKWebView
     private let shape = NSView()
-    /// Liquid Glass behind the page, with a black fade over it (FadeView). No frost layer under it, so the glass's own
-    /// refraction shows; the glass gets the shape's rounded corners, so its edges bend the light too.
+    /// Liquid Glass behind the page, the same three layers as the corner orb (Orb.swift): frost for blur, the glass,
     /// and a dark tint that looks the same focused or not. The shape's layer clips all three to its outline.
-    private var real = true  // a notch (square top corners) or the pill
+    private let frost = NSVisualEffectView()
     private let glass = NSGlassEffectView()
     private let dim = FadeView()
     /// The page's compact view: size and bottom corner radius in points, whether it takes clicks, whether it shows.
@@ -60,15 +59,21 @@ final class NotchController: NSObject, NSWindowDelegate {
         shape.wantsLayer = true
         shape.layer?.masksToBounds = true  // clips the glass and the page to the shape while it grows
         root.addSubview(shape)
+        frost.material = .hudWindow
+        frost.blendingMode = .behindWindow
+        frost.state = .active
+        frost.alphaValue = 0.9
+        glass.cornerRadius = 0  // the shape gives the outline
         // Black at the top (it joins the camera housing) fading into the glass at the bottom, like Siri's panel.
-        // How much black is left at the bottom (0 = clear glass): defaults write dev.ultron.app glassDim 0.2
-        dim.bottom = CGFloat(UserDefaults.standard.object(forKey: "glassDim") as? Double ?? 0)
+        // How much black is left at the bottom: defaults write dev.ultron.app glassDim 0.3
+        dim.bottom = CGFloat(UserDefaults.standard.object(forKey: "glassDim") as? Double ?? 0.3)
         shape.layer?.borderWidth = 1  // a thin light rim, as on Apple's glass
         shape.layer?.borderColor = NSColor(white: 1, alpha: 0.16).cgColor
-        shape.addSubview(glass)  // sized by fitGlass on every frame of a move
-        dim.frame = shape.bounds
-        dim.autoresizingMask = [.width, .height]  // follows the shape as it grows
-        shape.addSubview(dim)
+        for v in [frost, glass, dim] as [NSView] {
+            v.frame = shape.bounds
+            v.autoresizingMask = [.width, .height]  // follow the shape as it grows
+            shape.addSubview(v)
+        }
         web.removeFromSuperview()
         shape.addSubview(web)  // above the glass
         let g = Self.geometry()
@@ -77,7 +82,6 @@ final class NotchController: NSObject, NSWindowDelegate {
         let r = compactRect()
         panel.setFrame(r, display: false)
         shape.frame = NSRect(origin: .zero, size: r.size)
-        fitGlass(want.r)
         web.frame = shape.bounds
         shape.isHidden = true  // resting: nothing draws
         panel.orderFrontRegardless()
@@ -115,7 +119,6 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     /// Notch: only the bottom corners round (it hangs from the screen edge). Pill: all four.
     private func corners(real: Bool) {
-        self.real = real
         shape.layer?.maskedCorners = real ? [.layerMinXMinYCorner, .layerMaxXMinYCorner]
                                           : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
     }
@@ -211,7 +214,6 @@ final class NotchController: NSObject, NSWindowDelegate {
     private func draw(_ r: NSRect, _ radius: CGFloat) {
         shape.frame = r
         shape.layer?.cornerRadius = radius
-        fitGlass(radius)
         let s = web.frame.size
         web.setFrameOrigin(NSPoint(x: ((r.width - s.width) / 2).rounded(), y: r.height - s.height))  // top centre
     }
@@ -235,7 +237,6 @@ final class NotchController: NSObject, NSWindowDelegate {
         panel.setFrame(r, display: true)
         shape.frame = NSRect(origin: .zero, size: r.size)
         shape.layer?.cornerRadius = full ? 18 : want.r
-        fitGlass(full ? 18 : want.r)
         web.frame = shape.bounds
         shape.isHidden = !full && !want.show  // resting: nothing draws
         panel.ignoresMouseEvents = !full && !want.click
@@ -246,14 +247,6 @@ final class NotchController: NSObject, NSWindowDelegate {
         if full { panel.makeKey() } else if panel.isKeyWindow && !panel.escArmed { panel.resignKey() }
     }
 
-    /// The glass takes the shape's radius, so its rim refracts. Its corner radius rounds all four corners, so under the
-    /// notch it reaches past the top edge by one radius: the shape clips the top corners off and leaves them square.
-    private func fitGlass(_ radius: CGFloat) {
-        let b = shape.bounds
-        glass.cornerRadius = radius
-        glass.frame = real ? NSRect(x: 0, y: 0, width: b.width, height: b.height + radius) : b
-    }
-
     /// Quick start, soft landing (the full view).
     private static func cubicOut(_ t: Double) -> Double { 1 - pow(1 - t, 3) }
     /// A small overshoot, so the orb drops out under the notch like Face ID's.
@@ -262,15 +255,14 @@ final class NotchController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ n: Notification) { onResignKey?() }
 }
 
-/// The tint over the glass: opaque black at the top, fading to `bottom` (0 = clear glass) at the bottom edge.
+/// The tint over the glass: opaque black at the top, fading to `bottom` (0 to 1) at the bottom edge.
 final class FadeView: NSView {
-    var bottom: CGFloat = 0 { didSet { needsDisplay = true } }
+    var bottom: CGFloat = 0.3 { didSet { needsDisplay = true } }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         // angle 90: the first colour at the bottom, the last at the top
-        let g = NSGradient(colors: [NSColor(white: 0, alpha: bottom), NSColor(white: 0, alpha: min(1, bottom + 0.3)),
-                                    NSColor(white: 0, alpha: 0.85), NSColor(white: 0, alpha: 1)],
-                           atLocations: [0, 0.45, 0.8, 1], colorSpace: .sRGB)
+        let g = NSGradient(colors: [NSColor(white: 0, alpha: bottom), NSColor(white: 0, alpha: min(1, bottom + 0.45)), NSColor(white: 0, alpha: 1)],
+                           atLocations: [0, 0.55, 1], colorSpace: .sRGB)
         g?.draw(in: bounds, angle: 90)
     }
 }
