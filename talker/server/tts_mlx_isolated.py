@@ -48,6 +48,7 @@ class TTSMLXIsolated(TTSService):
         super().__init__(sample_rate=sample_rate, **kwargs)
         self._model_name = model
         self._voice = voice
+        self._depth = None  # pitch offset in semitones for the voice; None: the worker's default
         self._process = None
         self._lines: "queue.Queue[Optional[dict]]" = queue.Queue()
         self._ids = itertools.count(1)
@@ -103,7 +104,8 @@ class TTSMLXIsolated(TTSService):
         if self._initialized:
             return True
         try:
-            self._write({"cmd": "init", "model": self._model_name, "voice": self._voice})
+            self._write({"cmd": "init", "model": self._model_name, "voice": self._voice,
+                         **({"depth": self._depth} if self._depth is not None else {})})
             result = await self._read(INIT_TIMEOUT)
         except Exception as e:
             result = {"error": str(e)}
@@ -116,12 +118,12 @@ class TTSMLXIsolated(TTSService):
         logger.info(f"TTS worker ready: {self._model_name}")
         return True
 
-    def set_voice(self, voice):
+    def set_voice(self, voice, depth=None):
         """Personality switch: the worker uses this voice from the next sentence; a new worker starts with it."""
-        self._voice = voice
+        self._voice, self._depth = voice, depth
         self._settings["voice"] = voice
         if self._initialized and self._process and self._process.poll() is None and "kokoro" in self._worker_cmd()[-1]:
-            self._write({"cmd": "voice", "voice": voice})
+            self._write({"cmd": "voice", "voice": voice, **({"depth": depth} if depth is not None else {})})
 
     def can_generate_metrics(self) -> bool:
         return True

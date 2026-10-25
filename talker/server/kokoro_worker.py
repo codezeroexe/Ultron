@@ -149,14 +149,14 @@ class Worker:
         self.voice = None
         self.mood = "calm"
         
-    def initialize(self, model_name, voice):
+    def initialize(self, model_name, voice, depth=DEPTH_ST):
         if not MLX_AVAILABLE:
             return {"error": "MLX not available"}
         try:
             self.model = load_model(model_name)
             self.unit_pipe = self.model._get_pipeline(UNIT_VOICE[0])
             self.unit_pack = self.unit_pipe.load_voice(UNIT_VOICE)  # units keep their voice whatever the personality
-            self.set_voice(voice)
+            self.set_voice(voice, depth)
             # Test generation to ensure everything works
             warm = list(self.model.generate(text="test", voice=voice, speed=1.0, lang_code=voice[0]))
             prosody.speak(self.model, self.pipe, self.pack, "Ready... now.")  # warm the prosody path too
@@ -164,9 +164,10 @@ class Worker:
         except Exception as e:
             return {"error": str(e)}
     
-    def set_voice(self, voice):
-        """Personality switch: the next sentence uses this voice. The prefix is the language: "a" US, "b" British."""
-        self.voice = voice
+    def set_voice(self, voice, depth=DEPTH_ST):
+        """Personality switch: the next sentence uses this voice and pitch offset (semitones; Ultron's is lowered).
+        The voice prefix is the language: "a" US, "b" British."""
+        self.voice, self.depth = voice, depth
         self.pipe = self.model._get_pipeline(voice[0])
         self.pack = self.pipe.load_voice(voice)
 
@@ -181,7 +182,7 @@ class Worker:
             if not unit:
                 self.mood = mood
             speed = MOODS[mood]
-            style = {"range": UNIT_RANGE, "shift_st": UNIT_ST} if unit else {"range": RANGE, "shift_st": DEPTH_ST}
+            style = {"range": UNIT_RANGE, "shift_st": UNIT_ST} if unit else {"range": RANGE, "shift_st": self.depth}
             sentences = [t for t in SENT.split(text) if re.search(r"\w", t)]
             if not sentences:
                 return {"error": "No audio"}
@@ -220,13 +221,13 @@ def main():
         try:
             req = json.loads(line.strip())
             if req["cmd"] == "init":
-                resp = worker.initialize(req["model"], req["voice"])
+                resp = worker.initialize(req["model"], req["voice"], req.get("depth", DEPTH_ST))
             elif req["cmd"] == "generate":
                 resp = worker.generate(req["text"])
                 resp["id"] = req.get("id")
             elif req["cmd"] == "voice":
                 try:
-                    worker.set_voice(req["voice"])
+                    worker.set_voice(req["voice"], req.get("depth", DEPTH_ST))
                 except Exception as e:  # no reply line: the service reads replies only for init and generate
                     print(f"voice {req['voice']!r} failed: {e}", file=sys.stderr, flush=True)
                 continue

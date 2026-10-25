@@ -97,6 +97,8 @@ class MarkerFilter:
                     found.append(("mac", content[4:].strip()))
                 elif content.lower().startswith("approve:"):
                     found.append(("approve", content[8:].strip()))
+                elif content.lower().startswith("switch:"):
+                    found.append(("switch", content[7:].strip()))
                 else:
                     out += f"[{content}]"  # mood tags go on to TTS, which uses and strips them
                     if content.lower() in MOODS:
@@ -242,6 +244,12 @@ class TaskMarker(FrameProcessor):
                 await self._ui({"type": "mood", "mood": value})
             elif kind == "approve":
                 await self._approve(value)
+            elif kind == "switch":  # the talker understood a personality switch the phrase list missed
+                self.tasked = True  # not a claimed delegation: the claim guard leaves this reply alone
+                pid = re.sub(r"\W", "", value).lower()
+                logger.info(f"[switch: {value}] from the talker")
+                if not await personality.switch(pid):
+                    logger.warning(f"Unknown personality in [switch: {value}]")
             elif kind == "mac":
                 self.tasked = True  # counts for the claim guard: no Claude task for this
                 cmd = mac_actions.parse_marker(value)
@@ -598,6 +606,8 @@ if __name__ == "__main__":  # self-check for the marker filter
     f = MarkerFilter()
     assert f.feed("[calm] Done. [approve: 3]") == ("[calm] Done. ", [("mood", "calm"), ("approve", "3")])
 
+    assert MarkerFilter().feed("[quick] Sure. [switch: FRIDAY]") == ("[quick] Sure. ", [("mood", "quick"), ("switch", "FRIDAY")])
+
     async def switch_check():  # "switch to JARVIS" switches and never reaches the talker; names work in control phrases
         switched, out = [], []
         async def fake_switch(pid): switched.append(pid); return True
@@ -607,8 +617,12 @@ if __name__ == "__main__":  # self-check for the marker filter
         cw.push_frame = cpush
         for t in ["Switch to JARVIS.", "Friday mode", "what day is friday"]:
             await cw.process_frame(TranscriptionFrame(t, "u", "now"), FrameDirection.DOWNSTREAM)
+        tm2 = TaskMarker()
+        async def tpush(frame, direction=None): pass
+        tm2.push_frame = tpush
+        await tm2.process_frame(LLMTextFrame("[quick] Sure. [switch: F.R.I.D.A.Y.]"), FrameDirection.DOWNSTREAM)
         personality.switch = real
-        assert switched == ["jarvis", "friday"], switched
+        assert switched == ["jarvis", "friday", "friday"], switched
         assert len(out) == 1 and out[0].text == "what day is friday", out  # only the question goes on
         assert control_phrase("hey jarvis go to sleep") == "sleep" and control_phrase("friday, show me") == "expand"
     asyncio.run(switch_check())

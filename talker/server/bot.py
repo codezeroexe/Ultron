@@ -172,6 +172,7 @@ async def run_bot(webrtc_connection):
 
     who = personality.current()
     tts = TTSMLXIsolated(model=TTS_MODEL, voice=personality.ALL[who]["voice"], sample_rate=24000)
+    tts.set_voice(personality.ALL[who]["voice"], personality.ALL[who]["depth"])
     # tts = TTSMLXIsolated(model="Marvis-AI/marvis-tts-250m-v0.1", voice=None)
 
     llm = OpenAILLMService(
@@ -245,7 +246,7 @@ async def run_bot(webrtc_connection):
         msgs = context.get_messages()
         msgs[0] = {**msgs[0], "content": instructions(pid)}
         context.set_messages(msgs)
-        tts.set_voice(personality.ALL[pid]["voice"])
+        tts.set_voice(personality.ALL[pid]["voice"], personality.ALL[pid]["depth"])
         await task.queue_frames([RTVIServerMessageFrame(data={"type": "personality", **personality.public(pid)}),
                                  TTSSpeakFrame(personality.ALL[pid]["intro"])])
 
