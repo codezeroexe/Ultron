@@ -34,6 +34,15 @@ ALLOW = [
     ("Bash", {"command": "top -l 1"}),
 ]
 DENY = [
+    # Ultron's own state is never read unasked (phone-approval topics, memory, Always-allow lists)
+    ("Read", {"file_path": str(Path.home() / ".ultron" / "phone.json")}),
+    ("Read", {"file_path": "~/.ultron/memory/facts.json"}),
+    ("Grep", {"pattern": "topic", "path": str(Path.home() / ".ultron")}),
+    ("Glob", {"pattern": "**/*.json", "path": "~/.strings"}),
+    ("Bash", {"command": f"cat {Path.home()}/.ultron/phone.json"}),
+    ("Bash", {"command": "cat ~/.ultron/phone.json"}),
+    ("Bash", {"command": "ls -la /Users/hari/.ultron"}),
+    ("Bash", {"command": "grep -r ask /Users/hari/.strings"}),
     ("Bash", {"command": "rm -rf /tmp/x"}),
     ("Bash", {"command": "/bin/rm -rf /tmp/x"}),
     ("Bash", {"command": "bash -c 'rm -rf /tmp/x'"}),

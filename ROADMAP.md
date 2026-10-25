@@ -413,7 +413,8 @@ What v1 is: a local-first voice assistant in the Mac menu bar that floats over e
 
 Anything a Claude connector can do is a unit away, through the Strings gate, and needs no version of its own.
 
-### 1.1: Phone
+### 1.1: Phone (approvals built 2026-10-26, not yet tried with a phone)
+Built (`talker/server/phone.py`): an approval left unanswered for 20 s goes to the phone through ntfy (public server by default, `ULTRON_NTFY_URL` for a self-hosted one) with Allow once / Always allow / Deny buttons; the answer comes back on a second random topic with a one-time code per request, checked by the Mac. Setup by voice ("set up my phone", "phone approvals off"), `/api/phone`. Units can't read `~/.ultron` or `~/.strings` without asking (the topics live there); bypass suite extended. Limits: anyone who knows the ask topic can answer (that is how public ntfy works); the request's detail (up to 160 characters) passes through the ntfy server; answered requests stay on the phone; the ntfy message format is written from its docs, which couldn't be reached from the build machine, so it is untested; ntfy's terms and privacy page still need a direct read. Not built: the "Hey Siri, Ultron" Shortcut.
 - Approvals on the phone (ntfy or Telegram; check terms first), so the Mac doesn't need attending.
 - "Hey Siri, Ultron" Shortcut on the iPhone that reaches the Mac.
 - Done when: an approval can be given from the phone while away from the Mac.

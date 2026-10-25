@@ -83,8 +83,30 @@ def remember(key):
 SAFE_MCP_VERBS = ("get_", "list_", "search_", "read_", "query_", "find_", "create_draft")
 
 
+# Ultron's own state: memory, phone-approval topics, "Always allow" lists. A unit never reads it unasked: the phone
+# topic in it could be used to answer approvals, and memory is the user's private profile.
+PRIVATE = [Path.home() / ".ultron", Path.home() / ".strings"]
+PRIVATE_WORD = re.compile(r"(^|[/~\s'\"=])\.(ultron|strings)(\b|/)")
+
+
+def private(inp):
+    """True when any part of the call names Ultron's own state (by name, or a path that resolves inside it)."""
+    for v in (inp or {}).values():
+        if not isinstance(v, str):
+            continue
+        if PRIVATE_WORD.search(v):
+            return True
+        if v.startswith(("/", "~")):
+            real = Path(os.path.realpath(Path(v).expanduser()))
+            if any(real == p or p in real.parents for p in PRIVATE):
+                return True
+    return False
+
+
 def safe(tool, inp):
     """Return a reason string if the call is safe to run unasked, else None."""
+    if private(inp):
+        return None  # always asks; the user sees exactly what it wants to read
     if tool in SAFE_TOOLS:
         return "read-only tool"
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
