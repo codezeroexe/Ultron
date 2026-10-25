@@ -48,19 +48,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // ⌥ Space summons Ultron: the orb appears and the mic turns on. A tap while it is up dismisses it: mic off,
     // orb gone. Held down it is push-to-talk: on release the mic turns off and the orb leaves once Ultron has
-    // finished answering.
+    // finished answering. In the full view it only mutes and unmutes (held: push-to-talk) and the view stays open;
+    // Esc goes back to the orb.
     var micWasOnAtPress = false
+    var fullAtPress = false
     var leaveAfterReply = false
     var leaveTimer: Timer?
     func setUpHotkey() {
         Hotkey.onPress = { [self] in
+            fullAtPress = orb.isFull && orb.visible
             micWasOnAtPress = orb.page.mic && orb.visible
             leaveAfterReply = false
             leaveTimer?.invalidate()
-            if !micWasOnAtPress { orb.show(); orb.setMic(true) }
+            if fullAtPress { orb.setMic(!micWasOnAtPress) }
+            else if !micWasOnAtPress { orb.show(); orb.setMic(true) }
         }
         Hotkey.onRelease = { [self] held in
-            if micWasOnAtPress { orb.setMic(false); orb.hide() }
+            if fullAtPress { if !micWasOnAtPress && held >= 0.3 { orb.setMic(false) } }
+            else if micWasOnAtPress { orb.setMic(false); orb.hide() }
             else if held >= 0.3 { orb.setMic(false); leaveAfterReply = true; hideWhenDone() }
         }
         // ⌥ ⇧ Space: full view, or back to the orb. Summons Ultron first if it is away.

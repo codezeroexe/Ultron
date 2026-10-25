@@ -14,11 +14,13 @@ struct PageState {
 /// The floating glass panel with the web page inside, plus the page <-> app bridge.
 final class OrbPanel: NSPanel {
     var full = false
+    /// Just shrunk with Esc: the orb keeps focus for a few seconds so a second Esc can hide Ultron.
+    var escArmed = false
     var onEscape: (() -> Void)?
-    override var canBecomeKey: Bool { full }
+    override var canBecomeKey: Bool { full || escArmed }
     override var canBecomeMain: Bool { false }
     override func sendEvent(_ e: NSEvent) {
-        if full, e.type == .keyDown, e.keyCode == 53 { onEscape?(); return }  // Esc
+        if full || escArmed, e.type == .keyDown, e.keyCode == 53 { onEscape?(); return }  // Esc
         super.sendEvent(e)
     }
 }
@@ -123,7 +125,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         web.configuration.userContentController.add(self, name: "ultron")
         web.uiDelegate = self
         web.navigationDelegate = self
-        panel.onEscape = { [weak self] in self?.setMode(full: false) }
+        panel.onEscape = { [weak self] in self?.escape() }
         drag.onClick = { [weak self] in self?.setMode(full: true) }
         panel.delegate = self
         settle(orbFrame())
@@ -157,13 +159,36 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
 
     @objc private func closeFull() { setMode(full: false) }
 
+    /// Esc in the full view: back to the orb, which stays focused for 4 s. Esc again in that time: hide Ultron, mic off.
+    private var escTimer: Timer?
+    private func escape() {
+        if full {
+            panel.escArmed = true
+            setMode(full: false)
+            escTimer?.invalidate()
+            escTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.disarmEsc() }
+        } else {
+            setMic(false)
+            hide()
+        }
+    }
+    private func disarmEsc() {
+        escTimer?.invalidate()
+        escTimer = nil
+        panel.escArmed = false
+        if !full && panel.isKeyWindow { panel.resignKey() }  // the orb never keeps focus
+    }
+
     // Full view lost focus (clicked elsewhere, another app): back to the orb.
-    func windowDidResignKey(_ n: Notification) { if full { setMode(full: false) } }
+    func windowDidResignKey(_ n: Notification) {
+        panel.escArmed = false
+        if full { setMode(full: false) }
+    }
 
     func load() { web.load(URLRequest(url: Self.page)) }
 
     func show() { js("ultron.setVisible(true)"); panel.orderFrontRegardless() }
-    func hide() { setMode(full: false); panel.orderOut(nil); js("ultron.setVisible(false)") }  // hidden orb draws nothing
+    func hide() { disarmEsc(); setMode(full: false); panel.orderOut(nil); js("ultron.setVisible(false)") }  // hidden orb draws nothing
 
     /// Steady state: the panel at `frame`, every layer filling it.
     private func settle(_ frame: NSRect) {
@@ -245,7 +270,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.panel.invalidateShadow() }
         close.isHidden = !full
         quit.isHidden = !full
-        if full { panel.makeKey() } else if panel.isKeyWindow { panel.resignKey() }  // the orb never keeps focus
+        if full { panel.makeKey() } else if panel.isKeyWindow && !panel.escArmed { panel.resignKey() }  // the orb never keeps focus (except right after Esc)
     }
 
     /// cubic-bezier(0.32, 0.72, 0, 1): quick start, long soft landing.

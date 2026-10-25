@@ -2,7 +2,8 @@
 # Start Ultron's voice loop: the talker model (llama.cpp), then the Pipecat server.
 # Open http://localhost:7860 afterwards, allow the microphone, wear headphones.
 set -e
-TALKER_MODEL="$HOME/.lmstudio/models/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf"
+# ULTRON_TALKER_MODEL swaps the talker (a .gguf path), e.g. for talker_bench.py.
+TALKER_MODEL="${ULTRON_TALKER_MODEL:-$HOME/.lmstudio/models/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf}"
 cd "$(dirname "$0")/server"
 
 # Port: ULTRON_LLM_PORT wins. Else 8080 if free or already llama-server, else first free 8081-8090.

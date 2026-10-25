@@ -63,7 +63,7 @@ html,body{margin:0;height:100%;background:#0e0e0d;color:var(--ink);font-family:"
 .chip{padding:5px 10px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:var(--soft);font-size:11.5px}
 .chip em{font-style:normal;color:var(--dim);margin-left:6px}
 .bottom{position:fixed;left:5vw;right:2vw;bottom:24px;display:flex;align-items:center;gap:22px;font-size:11.5px;color:var(--dim)}
-.micw{display:flex;align-items:center;gap:10px;color:var(--red)}.micw.off{color:var(--dim)}
+.micw{display:flex;align-items:center;gap:10px;color:var(--red);font:inherit;background:none;border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:3px 12px 3px 10px;cursor:pointer}.micw:hover{background:rgba(255,255,255,.06)}.micw.off{color:var(--dim)}
 .mic{display:flex;gap:3px;align-items:center;height:18px}
 .mic b{width:3px;background:#F09595;border-radius:2px;height:20%}
 .ok{display:flex;align-items:center;gap:7px}.ok b{width:7px;height:7px;border-radius:50%;background:var(--green)}.ok.off b{background:#6f6f74}
@@ -82,7 +82,7 @@ html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close a
 </style><script>if(/[?&]shell=mac\b/.test(location.search))document.documentElement.className="shell orb"</script></head><body>
 <div class="bg" id="bg"></div><div class="vig"></div>
 <div class="top"><span class="brand">ULTRON</span><span class="pill"><b></b><span id="hd">asleep</span></span><span class="mood" id="mood">calm</span><span class="sp"></span>
-<span class="keys"><span><kbd>⌥ Space</kbd> talk / dismiss</span><span><kbd>⌥ ⇧ Space</kbd> back to orb</span><span><kbd>esc</kbd> close</span></span><span class="clock" id="clock"></span></div>
+<span class="keys"><span><kbd>⌥ Space</kbd> mute / unmute</span><span><kbd>⌥ ⇧ Space</kbd> back to orb</span><span><kbd>esc</kbd> orb, again to hide</span></span><span class="clock" id="clock"></span></div>
 <canvas id="big" width="900" height="900"></canvas><canvas id="morph"></canvas>
 <div class="convo" id="convo"></div>
 <div class="col">
@@ -91,7 +91,7 @@ html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close a
 <div class="legend"><span><i style="background:#6c6c70"></i>safe, ran by itself</span><span><i style="background:var(--blue)"></i>you approved</span><span><i style="background:#E24B4A"></i>blocked</span></div></div>
 <div class="card"><h4>MAC <span>done on the spot, no unit</span></h4><div class="macs" id="macs"><div class="empty">Nothing yet.</div></div></div>
 </div>
-<div class="bottom"><span class="micw" id="micw"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></span><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span id="reply"></span><span class="sp"></span><span id="today"></span></div>
+<div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span id="reply"></span><span class="sp"></span><span id="today"></span></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
 <script src="orb.js"></script>
 <script>
@@ -413,6 +413,7 @@ async function wake() {
   })();
 }
 if (SHELL) { fit(); start(); } else $("wake").onclick = start;
+$("micw").onclick = e => { setMic(muted); e.currentTarget.blur(); };  // full view mic button, same as ⌥ Space there; blur so Space stays free
 addEventListener("keydown", e => {
   if (e.code === "Space" && micTrack && !SHELL) { e.preventDefault(); setMic(muted); }  // the app uses ⌥ Space only
   else if (e.code === "Escape" && mode === "full") post({ type: "collapse" });

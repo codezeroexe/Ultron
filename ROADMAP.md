@@ -245,7 +245,7 @@ Plan: `plans/0.7.2-bubble.md`.
 - [ ] Answer a request by voice ("yes", "always", "no"): whole sentence only, only while a request is up, ignored while Ultron speaks. Self-tests pass; not yet tried live.
 - [ ] The reworked full view from the presence mock (⌥⇧Space): built, the user hasn't looked at it yet.
 - [x] No spoken greeting at start: the summon animation and chirp are enough (user request).
-- [ ] Mic control in the full view (user request, 2026-10-23): today ⌥ Space closes the full view, so the mic can't be muted there. In the full view ⌥ Space mutes and unmutes and keeps it open, with a mic button too; Esc goes back to the orb, Esc again hides Ultron. The orb view keeps ⌥ Space as on and off. Plan: `plans/0.9.1-listening.md` (Full view keys).
+- [ ] Mic control in the full view (user request, 2026-10-23): in the full view ⌥ Space mutes and unmutes and keeps it open (held: push-to-talk), and the mic pill in the status bar is a button that does the same; Esc goes back to the orb, Esc again within 4 s hides Ultron with the mic off. The orb view keeps ⌥ Space as on and off. Plan: `plans/0.9.1-listening.md` (Full view keys). Code written 2026-10-25; not yet compiled or tried on the Mac.
 
 Next session: the open items above, then 0.7.3.
 
@@ -273,7 +273,7 @@ Goal: median reply under 1 s. Measure first, switch only if it wins.
 Each check runs `test_e2e.py --speed` and the `TURN` stage timings before and after. Keep a change only if the median drops or nothing else gets worse.
 - [ ] Streaming speech-to-text (for example Parakeet on MLX) instead of whisper-small: transcribes while you speak instead of after. Likely the biggest win (speech-to-text is about 0.25 s per turn today). Check accuracy on the same recordings.
 - [ ] Smart Turn v2 to the newer version: smaller and faster at noticing you've finished. Cheap swap; check it doesn't cut people off.
-- [ ] Talker benchmark. Baseline: today's Gemma 4 E4B "Uncensored Aggressive" retune (chosen so Ultron isn't held back). Score every model on three things: time to first word (speed check), how reliably it writes task markers (`test_e2e.py` marker cases), and staying in character (the same set of Ultron-style prompts; count replies that soften, apologise or refuse). Config change only. Candidates:
+- [ ] Talker benchmark. Script ready: `talker/server/talker_bench.py` (start a candidate with `ULTRON_TALKER_MODEL=<gguf> ./run.sh`, then `uv run python talker_bench.py "<name>"`; results in `talker_bench.log`). Not yet run on the Mac. Baseline: today's Gemma 4 E4B "Uncensored Aggressive" retune (chosen so Ultron isn't held back). Score every model on three things: time to first word (speed check), how reliably it writes task markers (`test_e2e.py` marker cases), and staying in character (the same set of Ultron-style prompts; count replies that soften, apologise or refuse). Config change only. Candidates:
   - Official Gemma 4 E4B instruct: same size, likely better at following the marker rules.
   - Gemma 4 E2B: smaller, faster first word; check its judgement on when to send a unit.
   - Qwen3-4B instruct, without thinking mode.
