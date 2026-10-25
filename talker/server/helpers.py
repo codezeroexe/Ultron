@@ -260,6 +260,27 @@ def _left(secs):
     return " and ".join(parts) or "no time"
 
 
+# The Mac's own Clock app: its Shortcuts actions (Start Timer, Create Alarm) can't be called directly, but a shortcut
+# the user adds once can. With "Ultron Timer" (input: seconds) or "Ultron Alarm" (input: a time like 07:30) in
+# Shortcuts, Clock runs and rings it, and it shows in the menu bar; without them Ultron keeps its own timer.
+CLOCK = {"timer": "Ultron Timer", "alarm": "Ultron Alarm"}
+
+
+def _clock(kind, value):
+    """Run the user's Clock shortcut with `value` as input. True when it ran."""
+    import tempfile
+    name = CLOCK[kind]
+    try:
+        names = subprocess.run(["shortcuts", "list"], capture_output=True, text=True, timeout=5).stdout.splitlines()
+        if name not in names:
+            return False
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+            f.write(str(value))
+        return subprocess.run(["shortcuts", "run", name, "-i", f.name], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def timer(value):
     """value: a duration ('10 minutes'), 'status' or 'cancel'."""
     v = (value or "").strip().lower()
@@ -279,6 +300,8 @@ def timer(value):
     secs = when.duration(v)
     if not secs:
         return "How long?"
+    if _clock("timer", secs):
+        return f"Timer set for {_left(secs)}, in Clock."
     _start(secs, "Timer done.")
     return f"Timer set for {_left(secs)}."
 
@@ -287,6 +310,8 @@ def alarm(value):
     at = when.parse((value or "").strip())
     if not at:
         return "When?"
+    if _clock("alarm", at.strftime("%H:%M")):
+        return f"Alarm set for {when.say(at)}, in Clock."
     _start((at - datetime.now()).total_seconds(), f"Alarm. It's {when.say(at)}.")
     return f"Alarm set for {when.say(at)}."
 
@@ -306,6 +331,11 @@ if __name__ == "__main__":  # self-check, no network
     assert timer("status") == "No timer running." and timer("banana") == "How long?"
     import helpers as H  # the timer callbacks run in this module's namespace when imported; use it directly
     H.announce, H._ring.__globals__["subprocess"].Popen = rang.append, lambda *a, **k: None
+    clock_runs = []
+    H._clock = lambda kind, v: clock_runs.append((kind, v)) or True  # the user has the Clock shortcuts
+    assert H.timer("10 minutes") == "Timer set for 10 minutes, in Clock." and clock_runs == [("timer", 600)]
+    assert H.alarm("tomorrow at 7 am") == "Alarm set for tomorrow at 7 AM, in Clock." and clock_runs[-1] == ("alarm", "07:00")
+    H._clock = lambda kind, v: False  # no Clock shortcuts: Ultron's own timer
     assert H.timer("1 second") == "Timer set for 1 second." and "left" in H.timer("status")
     time.sleep(1.3)
     assert rang == ["[quick] Timer done."], rang
