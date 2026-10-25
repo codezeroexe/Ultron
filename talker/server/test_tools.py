@@ -161,3 +161,21 @@ assert M.needs_ask("routine", "delete weather") and not M.needs_ask("routine", "
 if bad:
     raise SystemExit("routine phrase check failed:\n" + "\n".join(bad))
 print(f"routine phrases ok ({len(R)} phrases)")
+
+# ---- 0.16 context ----
+# What's on screen, and undo (context.py and undo.py have their own checks with a faked Mac).
+C16 = {"summarise this": ("context", "summarise"), "what's this": ("context", "what"), "reply to this email": ("context", "reply"),
+       "explain this": ("context", "explain"), "remind me about this page": ("context", "remind|"),
+       "remind me about this page at 5": ("context", "remind|at 5"), "undo": ("undo", "last"), "undo that": ("undo", "last"),
+       "delete the reminder to buy milk": ("unremind", "buy milk"),
+       "remind me to buy milk": ("remind", "buy milk"), "what does ephemeral mean": ("define", "ephemeral")}
+bad = [f"  {s!r}: got {M.parse_quick(s)}, want {w}" for s, w in C16.items() if M.parse_quick(s) != w]
+for s in ("explain that", "what does that mean", "summarise", "undo my homework", "delete my downloads"):
+    if (got := M.parse_quick(s)) and got[0] in ("context", "undo", "unremind"):
+        bad.append(f"  {s!r} should not run context or undo, got {got}")
+if bad:
+    raise SystemExit("0.16 phrase check failed:\n" + "\n".join(bad))
+assert M.needs_ask("unremind", "buy milk") and not M.needs_ask("context", "summarise")
+assert tools._remember_key("undo", "last") is None and tools._remember_key("unremind", "x") is None
+assert "context summarise" in tools.talker_help() and "undo" in tools.talker_help() and M.WRAP
+print(f"context and undo phrases ok ({len(C16)})")
