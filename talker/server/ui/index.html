@@ -93,29 +93,29 @@ html.shell:not(.orb) .top{left:calc(2.4vw + 64px)} /* room for the app's close a
 #notch{display:none;position:fixed;top:0;left:50%;width:var(--w,180px);height:var(--h,32px);transform:translateX(-50%);border-radius:var(--rt,0) var(--rt,0) var(--r,10px) var(--r,10px);font-family:-apple-system,BlinkMacSystemFont,Geist,system-ui,sans-serif;color:#fff;overflow:hidden}
 html.notch.orb #notch{display:block}
 html.notch.orb #big{display:none}
-#notch #big{display:block;position:static;transform:none;width:42px;height:42px;margin:-9px;cursor:pointer}
-/* the orb sits in the notch's left "ear", level with the camera; the right ear has the mic level or the amber dot */
-.oslot{position:absolute;left:calc(var(--side,0px) + (var(--ear,40px) - 24px) / 2);top:calc((var(--band,32px) - 24px) / 2);width:24px;height:24px;display:grid;place-items:center}
-.nb{display:none;position:absolute;left:18px;right:18px;top:calc(var(--band,32px) + 4px);bottom:0;align-items:flex-start;padding-bottom:12px}
-.norb{width:24px;height:24px;border-radius:50%;flex:none;background:radial-gradient(circle,#FCEBEB 0,#F09595 32%,#A32D2D 60%,transparent 70%)}
-.norb.blue{background:radial-gradient(circle,#E6F5FF 0,#9CC8F0 32%,#1C5E9A 60%,transparent 70%)}
-#ncap{flex:1;font-size:14px;line-height:1.35;color:#fff}
+#notch #big{display:block;position:static;transform:none;width:48px;height:48px;margin:-10px;cursor:pointer}
+.nb{position:absolute;left:18px;right:18px;top:var(--nt,32px);bottom:0;display:flex;align-items:flex-end;justify-content:center;gap:12px;padding-bottom:6px}
+.oslot{width:28px;height:28px;flex:none;display:grid;place-items:center}
+.norb{width:28px;height:28px;border-radius:50%;flex:none;background:radial-gradient(circle,#FCEBEB 0,#F09595 32%,#A32D2D 60%,transparent 70%)}
+.norb.blue{width:26px;height:26px;background:radial-gradient(circle,#E6F5FF 0,#9CC8F0 32%,#1C5E9A 60%,transparent 70%)}
+#ncap{display:none;flex:1;font-size:14px;line-height:1.35;padding-bottom:4px;color:#fff}
 #ncap.unit{color:var(--amber)}
-#nlvl{display:none;position:absolute;right:calc(var(--side,0px) + (var(--ear,40px) - 23px) / 2);top:calc((var(--band,32px) - 14px) / 2);gap:3px;align-items:center;height:14px}
+#nlvl{display:none;position:absolute;right:18px;bottom:13px;gap:3px;align-items:center;height:14px}
 #nlvl b{width:3px;height:30%;background:var(--red);border-radius:2px}
-#nask{display:none;position:absolute;left:18px;right:18px;top:calc(var(--band,32px) + 8px);flex-direction:column;gap:8px}
+#nask{display:none;position:absolute;left:18px;right:18px;top:calc(var(--nt,32px) + 10px);flex-direction:column;gap:8px}
 .nq{display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.35}
 #ndt{font-size:11.5px;color:#9E9C94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
 .nbtn{display:flex;gap:6px;justify-content:flex-end}
 .nbtn button{font:inherit;font-size:12px;color:#E8E6DF;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:8px;min-height:28px;padding:0 10px;cursor:pointer}
 .nbtn button.yes{background:#9CC8F0;color:#0B1724;border-color:#9CC8F0;font-weight:600}
 .nbtn button:disabled{opacity:.4;cursor:default}
-#ndot{display:none;position:absolute;right:calc(var(--side,0px) + (var(--ear,40px) - 8px) / 2);top:calc((var(--band,32px) - 8px) / 2);width:8px;height:8px;border-radius:50%;background:var(--amber)}
+#ndot{display:none;position:absolute;right:var(--dr,7px);top:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:var(--amber)}
 #notch[data-v=ask]{box-shadow:inset 0 -2px 0 rgba(156,200,240,.7)}
 #notch[data-v=ask] #nask{display:flex}
-#notch[data-v=rest] .oslot,#notch[data-v=dot] .oslot{display:none}
+#notch[data-v=ask] .nb,#notch[data-v=rest] .nb,#notch[data-v=dot] .nb{display:none}
 #notch[data-v=dot] #ndot{display:block}
-#notch[data-v=speak] .nb{display:flex}
+#notch[data-v=speak] .nb{justify-content:flex-start;padding-bottom:12px}
+#notch[data-v=speak] #ncap{display:block}
 #notch[data-v=listen] #nlvl{display:flex}
 /* the full view grown from the notch: the same layout, starting below the notch, on the black shape (Esc folds it back) */
 html.notch:not(.orb) .top{top:calc(20px + var(--nh,32px));left:2.4vw}
@@ -137,9 +137,9 @@ html.notch:not(.orb) .col{top:calc(64px + var(--nh,32px))}
 <div class="bottom"><button class="micw" id="micw" title="Mute or unmute (⌥ Space)"><span class="mic" id="mic"></span><span id="miclbl">mic on</span></button><span class="ok" id="ok"><b></b><span id="oklbl">connecting</span></span><span class="ok" id="hp"><b style="background:#6f6f74"></b><span id="hplbl">health</span></span><span id="reply"></span><span class="sp"></span><input id="typed" placeholder="Type to Ultron, Enter to send" autocomplete="off" spellcheck="false"><span id="today"></span></div>
 <div id="wake">CLICK TO WAKE ULTRON<b>Headphones recommended</b></div>
 <!-- 0.15 notch: the compact views (only shown with ?shell=notch) -->
-<div id="notch" data-v="rest"><span class="oslot" id="nslot"><i class="norb" id="norb"></i></span><div class="nb"><span id="ncap"></span></div>
+<div id="notch" data-v="rest"><div class="nb"><span class="oslot" id="nslot"><i class="norb" id="norb"></i></span><span id="ncap"></span></div>
 <span id="nlvl" role="img" aria-label="your mic level"><b></b><b></b><b></b><b></b><b></b></span>
-<div id="nask"><div class="nq"><span id="nwhat"></span></div><div id="ndt"></div>
+<div id="nask"><div class="nq"><i class="norb blue"></i><span id="nwhat"></span></div><div id="ndt"></div>
 <div class="nbtn" id="nbtn"><button data-a="deny">No</button><button data-a="always" id="nalways">Always</button><button data-a="once" class="yes">Yes</button></div></div>
 <i id="ndot"></i></div>
 <script src="orb.js"></script>
@@ -524,24 +524,21 @@ function notchDraw() {
   const v = notchView(), el = $("notch"), g = notchGeo, top = g.real ? g.h : 0, big = $("big"), slot = $("nslot");
   notchV = v; el.dataset.v = v;
   // The living orb only while summoned and compact; otherwise a still one (nothing draws while hidden).
-  const live = !hidden && mode === "orb" && (v === "summoned" || v === "listen" || v === "speak");  // ask: the still blue orb
+  const live = !hidden && mode === "orb" && (v === "summoned" || v === "listen" || v === "speak");
   if (live && big.parentNode !== slot) slot.prepend(big);
   else if (!live && big.parentNode === slot) document.body.insertBefore(big, $("morph"));
-  $("norb").style.display = live && v !== "ask" ? "none" : "";
-  // Dynamic Island style: the notch widens sideways at menu-bar height (the band), the orb in its left ear;
-  // captions and approvals open below the band. Without a notch the same band is a pill at the top.
-  const band = g.real ? g.h : 32, E = 40, wide = g.real ? g.w + 2 * E : 2 * E + 60;
-  let w = wide, h = band, r = g.real ? 12 : band / 2, click = true, show = true;
+  $("norb").style.display = live ? "none" : "";
+  let w = g.w, h = g.h, r = 10, click = true, show = true;
   const css = (k, x) => el.style.setProperty(k, x);
-  css("--nt", top + "px"); css("--band", band + "px"); css("--ear", E + "px");
-  $("norb").classList.toggle("blue", v === "ask");
-  if (v === "rest") { click = show = false; w = g.w; }
-  else if (v === "dot") { click = false; }
+  css("--nt", top + "px");
+  if (v === "rest") { click = show = false; }
+  else if (v === "dot") { click = false; w = g.real ? g.w + 44 : 28; h = g.real ? g.h : 18; r = g.real ? 10 : 9; css("--dr", g.real ? "7px" : "10px"); }
+  else if (v === "summoned" || v === "listen") { w = g.real ? (v === "listen" ? g.w + 120 : g.w) : (v === "listen" ? 220 : 64); h = top + 36; r = g.real ? 22 : 18; }
   else if (v === "speak") {
     const t = turns[turns.length - 1];
     $("ncap").textContent = notchTail(t.text); $("ncap").classList.toggle("unit", t.who === "unit");
-    w = Math.min(560, Math.max(420, wide + 160)); css("--w", w + "px");
-    h = band + 4 + $("ncap").offsetHeight + 14; r = 22;
+    w = Math.min(560, Math.max(420, g.w + 240)); css("--w", w + "px");
+    h = top + Math.max(54, $("ncap").offsetHeight + 32); r = 26;
   } else if (v === "ask") {
     const p = [...pending.values()][0], ask = $("nask");
     if (ask.dataset.id !== p.id) {
@@ -551,11 +548,10 @@ function notchDraw() {
       $("nalways").style.display = p.can_remember ? "" : "none";  // sending messages and mail is never Always
       ask.querySelectorAll("button").forEach(b => b.disabled = false);
     }
-    w = Math.max(400, wide + 140); css("--w", w + "px");
-    h = band + 8 + ask.offsetHeight + 14; r = 22;
+    w = Math.max(400, g.w + 220); css("--w", w + "px");
+    h = top + 10 + ask.offsetHeight + 14; r = 26;
   }
   w = Math.round(w); h = Math.round(h);
-  css("--side", (g.real ? Math.max(0, (w - g.w) / 2 - E) : 0) + "px");  // the ears stay right beside the camera however wide it gets
   css("--w", w + "px"); css("--h", h + "px"); css("--r", r + "px"); css("--rt", g.real ? "0px" : r + "px");
   const m = { type: "notch", w, h, r, click, show }, j = JSON.stringify(m);
   if (j !== notchLast) { notchLast = j; post(m); }
