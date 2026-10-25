@@ -48,6 +48,7 @@ from tasks import TaskRunner, usage_today
 import gate
 from taskmarker import ControlWords, TaskMarker
 import personality
+import place
 
 load_dotenv(override=True)
 
@@ -73,7 +74,8 @@ logger.add(Path(__file__).parent / "latency.log", filter=lambda r: "LATENCY" in 
 
 def instructions(pid):
     # ponytail: time is fixed at session start (or the last personality switch); add a clock tool for long sessions
-    return personality.prompt(pid) + f"\nThe current local date and time is {datetime.now():%A %d %B %Y, %H:%M}."
+    return (personality.prompt(pid) + "\n" + place.line()
+            + f"\nThe current local date and time is {datetime.now():%A %d %B %Y, %H:%M}.")
 
 
 class StageTimer(BaseObserver):
@@ -128,6 +130,7 @@ class StageTimer(BaseObserver):
 
 
 SESSIONS = []  # TaskMarker of each connected page, newest last
+REFRESH = set()  # per session: rebuild the talker's instructions (the location changed)
 PENDING = []  # task results that ended while no page was connected; reported to the next session
 
 
@@ -252,6 +255,14 @@ async def run_bot(webrtc_connection):
 
     personality.listeners.add(apply_personality)
 
+    async def refresh_instructions():
+        """The location changed: same personality, new location line."""
+        msgs = context.get_messages()
+        msgs[0] = {**msgs[0], "content": instructions(personality.current())}
+        context.set_messages(msgs)
+
+    REFRESH.add(refresh_instructions)
+
     @rtvi.event_handler("on_client_ready")
     async def on_client_ready(rtvi):
         await rtvi.set_bot_ready()
@@ -266,6 +277,7 @@ async def run_bot(webrtc_connection):
         if marker in SESSIONS:
             SESSIONS.remove(marker)
         personality.listeners.discard(apply_personality)
+        REFRESH.discard(refresh_instructions)
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)
@@ -355,6 +367,21 @@ async def set_personality(pid: str):
     if not await personality.switch(pid):
         return {"ok": False, "error": f"unknown personality {pid!r}"}
     return {"ok": True, "current": personality.public(pid)}
+
+
+@app.post("/api/location", include_in_schema=False)
+async def set_location(d: dict):
+    """The Mac app's location (city, region, country, lat, lon): saved and put in every session's instructions."""
+    saved = place.save(d)
+    for cb in list(REFRESH):
+        await cb()
+    logger.info(f"Location: {place.name(saved) or 'unknown'}")
+    return {"ok": True, "location": saved}
+
+
+@app.get("/api/location", include_in_schema=False)
+async def get_location():
+    return {"location": place.get(), "name": place.name()}
 
 
 @app.get("/api/wallpaper", include_in_schema=False)

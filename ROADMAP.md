@@ -307,6 +307,9 @@ Built: one file per personality in `talker/personalities/` (name, Kokoro voice, 
 - Switch from the menu or by voice ("switch to JARVIS").
 - Done when: a switch mid-conversation plays the entrance, changes voice and manner, and keeps the conversation.
 
+### Location (built 2026-10-25, not tried on the Mac)
+The user's request: weather units kept asking for the city. The app asks macOS for the location (one permission, at launch and every 3 hours), names the place and posts it to `/api/location`; saved in `~/.ultron/location.json` (`talker/server/place.py`). The talker's instructions say where the user is, and every unit brief ends with "(The user is in ...)".
+
 ### 0.8-alpha: Device control, `ultronctl` part 1 (planned)
 Plan: `plans/local-first.md`.
 A small Swift command-line tool shipped inside Ultron.app, so macOS permissions are granted once to Ultron and survive rebuilds. Runs fully offline.

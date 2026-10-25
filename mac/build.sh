@@ -26,6 +26,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSMicrophoneUsageDescription</key><string>Ultron listens to your voice when the mic is on.</string>
+  <key>NSLocationUsageDescription</key><string>Ultron uses your city for weather and local questions.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Ultron uses your city for weather and local questions.</string>
   <key>UltronRepoPath</key><string>$REPO</string>
 </dict>
 </plist>

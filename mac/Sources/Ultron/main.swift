@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let backend = Backend()
     let orb = OrbController()
     lazy var bubble = BubbleController(orb: orb)
+    let locator = Locator()
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     var talk, presence, corner, captions, mute, restart, startStop, login, persona: NSMenuItem!
@@ -43,7 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         orb.onBubble = { [bubble] m in bubble.handle(m) }
         orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone() }
         backend.onChange = { [weak self] in self?.refreshIcon() }
-        backend.onReady = { [orb] in orb.load() }
+        backend.onReady = { [orb, locator] in orb.load(); locator.resend() }
+        locator.log = { [backend] s in backend.note(s) }
+        locator.start()
         refreshIcon()
         backend.start()  // the orb stays hidden until ⌥ Space summons it
     }

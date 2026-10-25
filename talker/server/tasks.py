@@ -17,6 +17,8 @@ from pathlib import Path
 
 from loguru import logger
 
+import place
+
 ASK = Path(__file__).resolve().parents[2] / "worker" / "ask.sh"
 # tier -> model, max agent turns, time limit (s), subagents allowed
 TIERS = {
@@ -102,7 +104,7 @@ class TaskRunner:
         if not agents:
             env["ULTRON_NO_AGENTS"] = "1"
         proc = await asyncio.create_subprocess_exec(
-            str(ASK), brief, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env)
+            str(ASK), brief + place.brief_note(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env)
         result, ok, used = "The worker stopped without a report.", False, model
         try:
             async with asyncio.timeout(limit):
