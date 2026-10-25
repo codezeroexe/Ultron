@@ -94,12 +94,6 @@ final class BubbleController: NSObject {
 
     // MARK: messages from the page
 
-    /// The personality's colour as a thin rim, like the orb's pill.
-    func setAccent(_ c: NSColor?) {
-        dimView.layer?.borderWidth = c == nil ? 0 : 1
-        dimView.layer?.borderColor = c?.withAlphaComponent(0.4).cgColor
-    }
-
     func handle(_ msg: [String: Any]) {
         switch msg["type"] as? String {
         case "caption":

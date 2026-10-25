@@ -86,7 +86,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     private var link: CADisplayLink?
     /// Which corner the orb lives in, remembered per display: "tr", "br" (default), "tl", "bl". Dragging the orb
     /// snaps it to the nearest corner; the menu's "Orb at top" flips top and bottom.
-    private var cornerKey: String { "orbCorner." + (NSScreen.main ?? NSScreen.screens[0]).localizedName }
+    private var cornerKey: String { "orbCorner." + screen().localizedName }
     var corner: String {
         get { UserDefaults.standard.string(forKey: cornerKey) ?? (UserDefaults.standard.bool(forKey: "orbAtTop") ? "tr" : "br") }
         set { UserDefaults.standard.set(newValue, forKey: cornerKey); reshape() }
@@ -246,7 +246,9 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    private func screenFrame() -> NSRect { (NSScreen.main ?? NSScreen.screens[0]).visibleFrame }
+    /// The screen the orb is on (the full view opens there, always inside it), else the main one.
+    private func screen() -> NSScreen { panel.screen ?? NSScreen.main ?? NSScreen.screens[0] }
+    private func screenFrame() -> NSRect { screen().visibleFrame }
 
     /// The orb alone, in its corner. Resting, it is a 64-point dot where the full orb's centre was.
     private func orbFrame() -> NSRect {
@@ -389,35 +391,6 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         renderCap()
     }
 
-    /// A caption for the orb's own pill. False when the orb can't carry it (full view, moving, hidden, resting,
-    /// captions off): the bubble shows it instead, as before.
-    private func showCaption(_ m: [String: Any]) -> Bool {
-        let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let on = UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true
-        guard on, !full, morph == nil, panel.isVisible, !resting, !text.isEmpty, asks.isEmpty else { return false }
-        let dur = max(0.2, (m["dur"] as? NSNumber)?.doubleValue ?? 2)
-        peeking = false
-        if !(m["unit"] as? Bool ?? false) { lastReply = text }
-        capTimer?.invalidate(); capHide?.invalidate()
-        capWords = text.split(separator: " ").map(String.init)
-        capUnit = m["unit"] as? Bool ?? false
-        capShown = capUnit ? capWords.count : 1  // a unit's report shows at once; Ultron's words come in time with the voice
-        let one = (text as NSString).size(withAttributes: [.font: Self.capFont]).width
-        let want = min(340, max(110, one + 8)) + 34  // text width plus padding; long lines wrap
-        if abs(want - pill) > 1 { pill = want; reshape() } else { layoutCap() }
-        renderCap()
-        if capShown < capWords.count {
-            capTimer = Timer.scheduledTimer(withTimeInterval: dur / Double(capWords.count), repeats: true) { [weak self] t in
-                guard let self else { t.invalidate(); return }
-                self.capShown += 1
-                self.renderCap()
-                if self.capShown >= self.capWords.count { t.invalidate() }
-            }
-        }
-        capHide = Timer.scheduledTimer(withTimeInterval: dur + 2.5, repeats: false) { [weak self] _ in self?.collapsePill() }
-        return true
-    }
-
     private func renderCap() {
         var s = capWords.prefix(capShown).joined(separator: " ")
         if s.count > 170 { s = "…" + String(s.suffix(170)) }  // the newest words, about five lines
@@ -540,6 +513,10 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
     /// which looked choppy) and draws the orb moving and gaining detail inside the same moving glass shape.
     func setMode(full f: Bool) {
         guard f != full || !panel.isVisible else { return }
+        hoverTimer?.invalidate()
+        // A pill or resting-dot animation still running would keep moving the window and pull the full view off
+        // screen: replace it with an instant one first.
+        NSAnimationContext.runAnimationGroup { c in c.duration = 0; self.panel.animator().setFrame(self.panel.frame, display: false) }
         if pill > 0 || resting { dropPill(); resting = false; settle(orbFrame()) }  // the morph starts from the plain orb
         full = f
         panel.full = f
@@ -591,7 +568,7 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
         morph = nil
         link?.invalidate()
         link = nil
-        settle(m.to.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY))
+        settle(full ? screenFrame() : orbFrame())  // always exactly the screen (or the corner), whatever moved meanwhile
         js("ultron.setMode('\(full ? "full" : "orb")')")  // ends the page's morph
         panel.level = full ? .floating : .statusBar
         panel.ignoresMouseEvents = false
@@ -663,7 +640,9 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
                              running: msg["running"] as? Int ?? 0, awaiting: msg["awaiting"] as? Int ?? 0,
                              connected: msg["connected"] as? Bool ?? false)
             onState?()
-        case "caption": if !showCaption(msg) { onBubble?(msg) }  // the orb's pill, else the bubble
+        case "caption":  // the bubble beside the orb shows it; the orb keeps the last reply for its hover peek
+            if !(msg["unit"] as? Bool ?? false), let t = msg["text"] as? String, !t.isEmpty { lastReply = t }
+            onBubble?(msg)
         case "approval": if !takeAsk(msg) { onBubble?(msg) }  // the orb's pill, else the bubble
         case "approval_done":
             askDone(msg["id"] as? String ?? "")
@@ -681,8 +660,6 @@ final class OrbController: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNav
             if let h = (msg["accent"] as? String)?.dropFirst(), let v = UInt32(h, radix: 16) {
                 accent = NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
             }
-            dim.layer?.borderWidth = 1  // the personality's colour as a thin rim on the orb, its pill and the full view
-            dim.layer?.borderColor = accent?.withAlphaComponent(0.4).cgColor
             onState?()
         case "expand": setMode(full: true)
         case "collapse": setMode(full: false)
