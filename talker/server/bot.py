@@ -364,6 +364,39 @@ async def gate_decide(body: dict):
     return {"ok": True} if why == "ok" else JSONResponse({"error": why}, 403 if why == "token" else 404 if why == "unknown" else 400)
 
 
+# ---------- 1.1 phone approvals (ntfy, see phone.py) ----------
+import phone  # noqa: E402
+
+
+@app.on_event("startup")
+async def _phone_start():
+    phone.start()  # watches the gate; listens for the phone's answers if phone approvals are on
+
+
+@app.get("/api/phone", include_in_schema=False)
+async def get_phone(request: Request):
+    """Whether phone approvals are on, and the ask topic to subscribe to in the ntfy app. Local only."""
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    return phone.status()
+
+
+@app.post("/api/phone", include_in_schema=False)
+async def set_phone(body: dict, request: Request):
+    """{"state": "on" | "off" | "new"}: "on" makes the topics the first time, "new" replaces them. Local only."""
+    if request.client is None or request.client.host not in LOCAL:
+        return JSONResponse({"error": "local only"}, 403)
+    state = body.get("state")
+    if state not in ("on", "off", "new"):
+        return JSONResponse({"error": "state is on, off or new"}, 400)
+    if state == "off":
+        phone.turn_off()
+    else:
+        phone.show(phone.turn_on(new=state == "new"))
+    return phone.status()
+# ---------- end 1.1 phone ----------
+
+
 @app.get("/api/stats", include_in_schema=False)
 async def stats():
     """Today's unit use and median reply time, for the full view's status bar."""

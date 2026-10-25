@@ -36,13 +36,18 @@ YES = {
     "define serendipity": ("define", "serendipity"), "what does ephemeral mean": ("define", "ephemeral"),
     "what's on my clipboard": ("clipboard", ""), "take a screenshot": ("screenshot", ""), "what's on my screen": ("screentext", ""),
     "how long will it take to get to the airport": ("eta", "the airport"), "how far is Kochi airport": ("eta", "Kochi airport"),
+    # 1.1 phone approvals
+    "set up my phone": ("phone", "on"), "phone approvals on": ("phone", "on"), "turn off phone approvals": ("phone", "off"),
+    "phone approvals off": ("phone", "off"), "phone approvals status": ("phone", "status"), "are phone approvals on": ("phone", "status"),
+    "new phone topic": ("phone", "new"),
     # the first Mac actions still win
     "volume 30": ("volume", "30"), "dark mode": ("appearance", "dark"), "open Safari": ("open", "Safari"), "pause": ("media", "pause"),
 }
 NO = ["what is the capital of france", "how are you", "tell me a joke", "close the door", "what time is it in Tokyo",
       "why is the sky blue", "I like the weather in spring", "send an email to Sam", "delete my downloads", "go to sleep",
       "what's 5", "how long is a marathon", "find out who won the match", "what day is friday", "switch to jarvis",
-      "turn into 70", "my wifi is slow", "the news was bad today"]
+      "turn into 70", "my wifi is slow", "the news was bad today",
+      "where is my phone", "my phone is dead", "call my phone"]
 MARKERS = {"wifi off": ("wifi", "off"), "weather tomorrow": ("weather", "tomorrow"), "timer 10 minutes": ("timer", "10 minutes"),
            "calendar next": ("calendar", "next"), "remind call Sam at 5": ("remind", "call Sam at 5"), "quit Safari": ("quit", "Safari"),
            "note new|groceries|milk": ("note", "new|groceries|milk"), "files recent yesterday pdf": ("files", "recent yesterday pdf"),
@@ -104,3 +109,8 @@ assert tools._remember_key("quit", "Safari") == "quit Safari"
 assert M.parse_marker("app click Notes|New Note") == ("app", "click Notes|New Note")
 assert M.parse_marker("sendmail me|Hi|Here it is|last") == ("sendmail", "me|Hi|Here it is|last") and M.needs_ask("sendmail", "me|Hi|x")
 print("app control and mail rules ok")
+
+# 1.1 phone approvals: turning on (or a new topic) asks first; off and status don't
+assert M.needs_ask("phone", "on") and M.needs_ask("phone", "new") and not M.needs_ask("phone", "off") and not M.needs_ask("phone", "status")
+assert M.parse_marker("phone status") == ("phone", "status") and not M.valid("phone", "maybe")
+print("phone rules ok")

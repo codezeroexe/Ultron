@@ -16,6 +16,7 @@ KEEP = 300  # finished requests stay this long so the hook can still read the an
 
 REQUESTS = {}  # id -> dict(unit, tool, input, can_remember, token, at, answer, by)
 send = None  # async fn(data): sends an RTVI server message to every connected page; set by bot.py
+WATCHERS = []  # fn(event, rid): "ask" when a request is up, "done" when it ends. Run in the loop; must not block (phone.py)
 
 # The user's whole utterance, while a request is up. Whole sentence only, so "no idea, keep going" is not an answer.
 _T = r"\W*(please\W*)?(ultron\W*)?$"
@@ -55,18 +56,28 @@ async def ask(unit, tool, inp, can_remember):
     rid, token = secrets.token_hex(8), secrets.token_hex(16)  # token: 128 bits
     what, detail = describe(tool, inp)
     REQUESTS[rid] = {"unit": unit, "tool": tool, "can_remember": bool(can_remember), "token": token, "at": now,
-                     "answer": None, "by": None}
+                     "answer": None, "by": None, "what": what, "detail": detail}
     sent = await send({"type": "approval", "id": rid, "token": token, "unit": unit, "what": what, "detail": detail,
                        "can_remember": bool(can_remember), "expires": EXPIRES})
     if not sent:
         del REQUESTS[rid]
         return None
+    _tell("ask", rid)
     return rid
+
+
+def _tell(event, rid):
+    for fn in WATCHERS:
+        try:
+            fn(event, rid)
+        except Exception:  # a watcher's bug never breaks an approval
+            pass
 
 
 async def _finish(rid, answer, by):
     q = REQUESTS[rid]
     q["answer"], q["by"] = answer, by
+    _tell("done", rid)
     if send:
         await send({"type": "approval_done", "id": rid, "answer": answer, "by": by})
 

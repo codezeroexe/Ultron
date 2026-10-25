@@ -465,6 +465,12 @@ def eta(dest):
     return f"About {helpers._left(max(60, r['secs'] // 60 * 60))} by car to {r['name']}."
 
 
+# ---------- 1.1 phone approvals (ntfy, see phone.py) ----------
+import phone  # noqa: E402
+
+_PHONE = r"(?:phone|mobile) approvals?"
+
+
 # ---------- registry ----------
 _ONOFF = lambda v: v in ("on", "off", "status")
 _TEXT = lambda v: 0 < len(v) <= 200 and "\n" not in v
@@ -510,6 +516,13 @@ TOOLS = [
     ("lowpower", lambda v: v in ("on", "off"), lowpower,
      [(r"(?:turn on|enable|switch on) low power(?: mode)?|low power(?: mode)? on", "on"),
       (r"(?:turn off|disable|switch off) low power(?: mode)?|low power(?: mode)? off", "off")], lambda v: False, "lowpower on|off"),
+    ("phone", lambda v: v in ("on", "off", "status", "new"), phone.command,  # 1.1: turning it on asks first
+     [(rf"set up (?:my )?(?:phone|mobile)(?: for approvals)?|set up {_PHONE}|connect my phone(?: for approvals)?|"
+       rf"(?:turn on|enable|start|switch on) {_PHONE}|{_PHONE} on|send approvals to my phone", "on"),
+      (rf"(?:turn off|disable|stop|switch off) {_PHONE}|{_PHONE} off|stop sending approvals to my phone", "off"),
+      (rf"(?:are|is) {_PHONE} on|{_PHONE} status|is my phone set up(?: for approvals)?", "status"),
+      (rf"(?:new|reset|change) (?:the )?phone (?:approvals? )?topic|reset {_PHONE}", "new")],
+     lambda v: v in ("on", "new"), "phone on|off|status|new (approvals on the user's phone)"),
     ("calendar", lambda v: v in ("today", "tomorrow", "week", "next", "free"), calendar,
      [(rf"(?:{_W}|what do i have) (?:on )?(?:my )?(?:calendar|schedule|agenda)(?: (?:for|like))?(?: today)?|what'?s on today|"
        r"(?:do i have )?any (?:meetings|events) today|(?:do i have )?(?:any )?meetings today", "today"),
