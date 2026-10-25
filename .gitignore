@@ -22,3 +22,6 @@ node_modules/
 .DS_Store
 mac/.build/
 mac/build/
+
+# Parallel agents' temporary working copies
+.claude/worktrees/
