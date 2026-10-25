@@ -2,7 +2,7 @@
 
 A living plan. Nothing here is ever final: any stage can be reopened, split, reordered or rewritten, and new versions get added whenever there is something worth improving. Update this file whenever the plan changes.
 
-Last updated: 2026-10-23 (re-planned: local first, 0.7.3 to 0.13-beta)
+Last updated: 2026-10-26 (laptop-first re-plan: 0.13 shakedown to 0.20-beta)
 
 ## How versions work
 
@@ -10,7 +10,7 @@ Last updated: 2026-10-23 (re-planned: local first, 0.7.3 to 0.13-beta)
 |---|---|
 | **Alpha (0.x-alpha)** | Parts are being built. Things break, features are missing, only tested in short sessions. |
 | **Beta (0.x-beta)** | Every v1 feature exists. Now it is used daily and the rough edges get fixed. |
-| **1.0** | The first version that passes the continue-or-stop test (see 0.13-beta). |
+| **1.0** | The first version that passes the continue-or-stop test (see 0.20-beta). |
 | **1.x** | Feature updates on top of 1.0, one theme per minor version. |
 | **2.x** | Bigger changes: new ways to talk to Ultron, new reach, or a rebuild of a core part. |
 | **x.y.z** (patch, for example 1.2.1) | Small fixes, tuning, persona tweaks, voice changes. No plan entry needed, just a changelog line. |
@@ -390,7 +390,23 @@ Plan: `plans/0.11-memory-and-routines.md`.
 - Read-only by default; side effects wait for the user's approval. Local first; Claude only for steps that need it, Haiku by default with a daily cap.
 - Done when: the morning briefing is ready at the first unlock and the user keeps it on for a week.
 
-### 0.13-beta: Two weeks of daily use
+### The laptop-first re-plan (2026-10-26)
+Built so far is far ahead of what has run on the Mac: everything from 0.7.4 to 1.4 is written and self-tested but not yet compiled or tried there. The road to beta now puts the Mac first, then cost (battery, heat, processor), then living in the background instead of being summoned. Each version is small enough to test in one sitting. The code audit of 2026-10-26 may move items between these versions.
+
+| Version | Theme | Main parts |
+|---|---|---|
+| 0.13 | Shakedown on the Mac | Build everything built since 0.7.4; `try_tools.py`, every `test_e2e.py` check, permission prompts; fix what breaks. Measure idle cost (Activity Monitor energy, CPU, GPU) as the baseline. |
+| 0.14 | Power-aware core | Power modes (plugged in, Balanced, Saver below 30% or in Low Power Mode): models unload when idle and wake on demand, room listening off in Saver, the orb draws nothing at rest, polling replaced by macOS events where possible, overnight jobs only on power. **Quiet in calls:** no speaking while another app uses the mic or camera. **Privacy log:** "what did you hear today", with delete. |
+| 0.15 | The notch | The orb drops out from under the notch; captions, approvals and the briefing come out of the notch; the full view grows from it; a pill at the top on screens without a notch. Mock-up: the Ultron redesign canvas. |
+| 0.16 | Knows what you're looking at, and undo | The front app, window title and selected text as context ("summarise this", "reply to this", "remind me about this page"), read through Accessibility, always as data. **Undo** for the last change (volume, Wi-Fi, a moved file, a quit app, a deleted reminder). |
+| 0.17 | In your apps | Shortcuts and Spotlight actions (Ask Ultron, Run Routine, Send a Unit, Focus On/Off), a Raycast extension, "Ask Ultron about this" in the right-click Services menu and the share sheet, an `ultron://` link scheme, timers and alarms in the Clock app (`docs/clock-shortcuts.md`), writing help on selected text ("shorter", "fix the grammar") by the local model. |
+| 0.18 | Messages and small proactive help | Messages: read new messages, "text Sam I'm late" (sending always asks). Proactive lines only when they matter: battery low with the app using most power, disk nearly full with what to clear, leave-now for events with a place, the Time Machine backup getting old. |
+| 0.19 | Apple's on-device model, tried | The Foundation Models framework for the decision layer and summaries (briefing, mail), measured against the llama-server path on accuracy, speed, energy; kept only where it wins. Untested until then. |
+| 0.20-beta | Two weeks of daily use | The test below. |
+
+Later, plugged-in-only features (heavy work, so they run on power, ask first, and never surprise the battery): **meeting notes** (a call transcribed locally, summary and action items to Reminders) and **search by meaning across your files** (an index built while plugged in and idle; searching is instant). Both sit in After 1.0 as 1.5 and 1.6.
+
+### 0.20-beta (was 0.13-beta): Two weeks of daily use
 Every v1 feature now exists. Goal: prove it is worth keeping.
 
 The continue-or-stop test, over 2 weeks:
@@ -402,10 +418,10 @@ The continue-or-stop test, over 2 weeks:
 
 If (b) fails: smaller talker or a cloud fallback. If (c) fails: stop and fix the gate before anything else. If (a) fails: shrink to the briefing idea. If (d) or (e) fails: move more jobs local and tighten tiers and caps.
 
-Fixes found during the two weeks ship as 0.13.x patches.
+Fixes found during the two weeks ship as 0.20.x patches.
 
 ### 1.0: Ultron v1
-Shipped when 0.13-beta passes. Tag `v1.0.0`.
+Shipped when 0.20-beta passes. Tag `v1.0.0`.
 
 What v1 is: a local-first voice assistant in the Mac menu bar that floats over everything, wakes on ⌥ Space, answers in under a second in one of three personalities, knows who is talking and to whom, controls the Mac and reads your data offline, remembers you, runs routines on its own, and sends the Legion (Claude) only for heavy jobs, asking before spending on bigger models and before any risky action.
 
@@ -434,6 +450,14 @@ Built (`talker/server/stats.py`): today, 7 and 14 days: days used, median and p9
 Built (`talker/server/health.py`): llama-server checked every 30 s and restarted with run.sh's exact command if this backend started it (never an attached one; gives up after 3 restarts in 10 minutes); TTS worker, Claude worker and battery reported at `/api/health` and as a dot in the full view; a dead TTS worker now re-initialises on the next sentence (it used to fail every sentence after). The app restarts a backend it owns after 3 missed pings. Optional cloud talker (`ULTRON_CLOUD_LLM_URL`, `_MODEL`, `_KEY`, off by default) for new sessions when the local talker is down or the battery is under 20%; the router and local units stay local.
 - Cloud fallback for the talker when the Mac is busy or on battery.
 - Health checks and automatic restart for each part.
+
+### 1.5: Meeting notes (plugged in only)
+- With permission per call: the call transcribed locally, a short summary and action items to Reminders. Never on battery.
+- Done when: a 30-minute call gives a summary and correct action items, and the Mac stays cool.
+
+### 1.6: Search by meaning (plugged in only)
+- "Find the PDF about the lease": a local index of file text built while plugged in and idle; search is instant and offline.
+- Done when: 20 real "find the file about ..." questions are answered right more often than by name search.
 
 ### 2.0: Phone calls
 - Call Ultron from a phone number (Pipecat SIP with Twilio or Telnyx). Check cost first; this may break the zero-cost rule.
@@ -471,6 +495,18 @@ Add anything here. Pick from it when choosing the next version.
 - Voxtral Realtime STT, if open weights appear and beat the current STT.
 - A "Legion status" voice command: "what are my units doing?"
 - Ultron comments on long-running tasks unprompted ("Unit 3 is still digging.").
+- Ideas added 2026-10-26 (laptop-first, background assistant):
+  - **End-of-day wrap-up**: what got done (Reminders ticked, meetings held, units finished) and tomorrow's first thing; a built-in routine, off by default.
+  - **Pick up where you left off**: at the first unlock, offer to reopen yesterday's last documents and pages.
+  - **Focus sessions**: "focus for 45 minutes": Focus on, Ultron silent, digests held, a short summary at the end.
+  - **Calendar changes by voice**: "move my 3 pm to 4", "find 30 minutes with Sam this week" (asks before changing anything).
+  - **Read later**: "save this for later" on a page or mail; a few saved items read out in the evening digest.
+  - **Downloads tidy-up**: a new file in Downloads offered a place ("this looks like a receipt: put it in Finance?"); never moves without a yes.
+  - **Voice memos to Notes**: "take a note" dictates a longer note into Notes, cleaned up by the local model.
+  - **Mac health line**: pending macOS updates, backup age, disk and battery health, in the full view and when asked "how's my Mac?".
+  - **Translation**: Apple's on-device translation for selected text or a spoken sentence (needs a small Swift window, so after the notch work).
+  - **iPhone in the loop**: the phone-approval channel also carries "brief me" and the briefing text, for mornings away from the Mac.
+  - **Per-app manners**: quieter in some apps (Keynote presenting, games, full-screen video), learned from when the user mutes it.
 
 Rejected for now (can be reopened): multilingual support (not needed).
 
