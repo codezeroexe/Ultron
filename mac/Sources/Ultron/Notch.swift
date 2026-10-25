@@ -30,7 +30,7 @@ final class NotchController: NSObject, NSWindowDelegate {
     /// and a dark tint that looks the same focused or not. The shape's layer clips all three to its outline.
     private let frost = NSVisualEffectView()
     private let glass = NSGlassEffectView()
-    private let dim = FadeView()
+    private let dim = NSView()
     /// The page's compact view: size and bottom corner radius in points, whether it takes clicks, whether it shows.
     private var want = NotchWant(w: 180, h: 32, r: 10, click: false, show: false)
     private var anim: (from: NSRect, to: NSRect, r0: CGFloat, r1: CGFloat, t0: CFTimeInterval, dur: Double, back: Bool)?
@@ -64,11 +64,9 @@ final class NotchController: NSObject, NSWindowDelegate {
         frost.state = .active
         frost.alphaValue = 0.9
         glass.cornerRadius = 0  // the shape gives the outline
-        // Black at the top (it joins the camera housing) fading into the glass at the bottom, like Siri's panel.
-        // How much black is left at the bottom: defaults write dev.ultron.app glassDim 0.3
-        dim.bottom = CGFloat(UserDefaults.standard.object(forKey: "glassDim") as? Double ?? 0.3)
-        shape.layer?.borderWidth = 1  // a thin light rim, as on Apple's glass
-        shape.layer?.borderColor = NSColor(white: 1, alpha: 0.16).cgColor
+        dim.wantsLayer = true
+        let darkness = UserDefaults.standard.object(forKey: "glassDim") as? Double ?? 0.52  // defaults write dev.ultron.app glassDim 0.6
+        dim.layer?.backgroundColor = NSColor(calibratedWhite: 0, alpha: darkness).cgColor
         for v in [frost, glass, dim] as [NSView] {
             v.frame = shape.bounds
             v.autoresizingMask = [.width, .height]  // follow the shape as it grows
@@ -253,18 +251,6 @@ final class NotchController: NSObject, NSWindowDelegate {
     private static func backOut(_ t: Double) -> Double { let c = 1.2, u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u }
 
     func windowDidResignKey(_ n: Notification) { onResignKey?() }
-}
-
-/// The tint over the glass: opaque black at the top, fading to `bottom` (0 to 1) at the bottom edge.
-final class FadeView: NSView {
-    var bottom: CGFloat = 0.3 { didSet { needsDisplay = true } }
-    override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); needsDisplay = true }
-    override func draw(_ dirtyRect: NSRect) {
-        // angle 90: the first colour at the bottom, the last at the top
-        let g = NSGradient(colors: [NSColor(white: 0, alpha: bottom), NSColor(white: 0, alpha: min(1, bottom + 0.45)), NSColor(white: 0, alpha: 1)],
-                           atLocations: [0, 0.55, 1], colorSpace: .sRGB)
-        g?.draw(in: bounds, angle: 90)
-    }
 }
 
 /// What the page asks of the notch (see NotchController.want).
