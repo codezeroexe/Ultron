@@ -189,8 +189,6 @@ async def say_everywhere(text):
 
 
 helpers.announce = lambda text: LOOP and asyncio.run_coroutine_threadsafe(say_everywhere(text), LOOP)
-# ---- 0.15 notch: the pages' amber dot while one of Ultron's own timers runs ----
-helpers.on_timers = lambda n: LOOP and asyncio.run_coroutine_threadsafe(send_pages({"type": "timers", "count": n}), LOOP)
 TASKS = TaskRunner(route_task_event)  # server-wide: a closed or reloaded page no longer cancels tasks
 
 

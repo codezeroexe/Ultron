@@ -233,19 +233,10 @@ def convert(value):
 announce = None  # fn(text): speak in the app (set by bot.py); a sound and a notification always play too
 _timers = {}  # id -> (threading.Timer, due epoch, label)
 _ids = iter(range(1, 10 ** 6))
-# ---- 0.15 notch ----
-on_timers = None  # fn(count): Ultron's own timers changed (set by bot.py; the notch shows an amber dot while any run)
-
-
-def _timers_changed():
-    if on_timers:
-        on_timers(len(_timers))
-# ---- end 0.15 notch ----
 
 
 def _ring(tid, label):
     _timers.pop(tid, None)
-    _timers_changed()
     subprocess.Popen(["afplay", "/System/Library/Sounds/Glass.aiff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.Popen(["osascript", "-e", f'display notification "{label}" with title "Ultron"'],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -259,7 +250,6 @@ def _start(secs, label):
     t.daemon = True
     _timers[tid] = (t, time.time() + secs, label)
     t.start()
-    _timers_changed()
     return tid
 
 
@@ -301,7 +291,6 @@ def timer(value):
             t.cancel()
         n = len(_timers)
         _timers.clear()
-        _timers_changed()
         return "Timer cancelled." if n == 1 else f"{n} timers cancelled."
     if v == "status":
         if not _timers:
@@ -350,11 +339,7 @@ if __name__ == "__main__":  # self-check, no network
     assert H.timer("1 second") == "Timer set for 1 second." and "left" in H.timer("status")
     time.sleep(1.3)
     assert rang == ["[quick] Timer done."], rang
-    counts = []
-    H.on_timers = counts.append  # 0.15: the notch's dot hears every change
     assert H.timer("10 minutes") == "Timer set for 10 minutes." and H.timer("cancel") == "Timer cancelled."
-    assert counts == [1, 0], counts
-    H.on_timers = None
     assert _left(5400) == "1 hour and 30 minutes" and _left(90) == "1 minute and 30 seconds"
     # weather and news parsing on sample responses (the real services need the internet)
     import tempfile

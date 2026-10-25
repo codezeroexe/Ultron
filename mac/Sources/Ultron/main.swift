@@ -11,7 +11,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     var talk, presence, corner, captions, mute, restart, startStop, login, persona, addressed: NSMenuItem!
-    var home: NSMenuItem!  // 0.15: "Where Ultron lives": Notch / Floating orb
 
     // ---- 0.17 apps: links are handled from before launch finishes, so a link that launched the app is caught ----
     func applicationWillFinishLaunching(_ n: Notification) { apps.installLinks() }
@@ -26,15 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = add("Full view: ⌥ ⇧ Space", #selector(noop)).isEnabled = false  // the hotkey is the only way to turn the mic on
         talk.isEnabled = false
         presence = add("Show presence", #selector(togglePanel))
-        // ---- 0.15 notch ----
-        home = add("Where Ultron lives", #selector(noop))
-        home.submenu = NSMenu()
-        for (title, tag) in [("Notch", 1), ("Floating orb", 0)] {
-            let i = NSMenuItem(title: title, action: #selector(pickHome(_:)), keyEquivalent: "")
-            i.target = self; i.tag = tag
-            home.submenu?.addItem(i)
-        }
-        // ---- end 0.15 notch ----
         corner = add("Orb at top", #selector(toggleCorner))
         captions = add("Show captions", #selector(toggleCaptions))
         mute = add("Mute", #selector(muteMic))
@@ -73,7 +63,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSUpdateDynamicServices()
         // ---- end 0.17 apps ----
         refreshIcon()
-        orb.live(inNotch: NotchController.preferred)  // 0.15: before the page first loads
         backend.start()  // the orb stays hidden until ⌥ Space summons it
     }
 
@@ -132,7 +121,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func toggleAddressed() { orb.setListen(orb.listenMode == "always" ? "addressed" : "always") }
     @objc func pickPersonality(_ i: NSMenuItem) { if let id = i.representedObject as? String { orb.setPersonality(id) } }
     @objc func toggleCorner() { orb.atTop.toggle() }
-    @objc func pickHome(_ i: NSMenuItem) { NotchController.preferred = i.tag == 1; orb.live(inNotch: i.tag == 1) }  // 0.15
     @objc func togglePanel() { orb.visible ? orb.hide() : orb.show() }
     @objc func restartBackend() { backend.note("menu: Restart Ultron"); backend.owned ? backend.restart() : orb.load() }  // attached: only reload
     @objc func toggleBackend() {
@@ -148,8 +136,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ m: NSMenu) {
         presence.title = orb.visible ? "Hide" : "Show presence"
         corner.state = orb.atTop ? .on : .off
-        corner.isEnabled = orb.notch == nil  // 0.15: the corner only matters for the floating orb
-        for i in home.submenu?.items ?? [] { i.state = (i.tag == 1) == (orb.notch != nil) ? .on : .off }
         captions.state = (UserDefaults.standard.object(forKey: "showCaptions") as? Bool ?? true) ? .on : .off
         mute.isEnabled = orb.page.mic
         addressed.state = orb.listenMode == "always" ? .off : .on
