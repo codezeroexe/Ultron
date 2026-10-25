@@ -180,9 +180,9 @@ func contact(_ name: String) -> Never {
 /// Who a Messages handle (a phone number or an email address) belongs to: the same JSON as `contact`.
 func whois(_ handle: String) -> Never {
     let cs = CNContactStore()
-    var granted: Bool?
-    cs.requestAccess(for: .contacts) { ok, _ in granted = ok }
-    guard wait(60, { granted != nil }), granted == true else { fail("No contacts access. Allow Ultron in System Settings, Privacy and Security, Contacts.") }
+    let granted = Box<Bool>()
+    cs.requestAccess(for: .contacts) { ok, _ in granted.v = ok }
+    guard wait(60, { granted.v != nil }), granted.v == true else { fail("No contacts access. Allow Ultron in System Settings, Privacy and Security, Contacts.") }
     let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey, CNContactEmailAddressesKey, CNContactOrganizationNameKey] as [CNKeyDescriptor]
     let pred = handle.contains("@") ? CNContact.predicateForContacts(matchingEmailAddress: handle)
                                     : CNContact.predicateForContacts(matching: CNPhoneNumber(stringValue: handle))
