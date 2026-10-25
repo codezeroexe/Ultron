@@ -14,7 +14,7 @@
 
 Ultron is a voice assistant for the Mac, in the spirit of J.A.R.V.I.S. from the Iron Man films.
 
-You press **⌥ Space** (or just say its name), a small orb drops out from under the MacBook's notch, and you just talk to it. It answers out loud, in character, usually in about a second. Small things it does on the spot: *"turn the brightness down"*, *"what's my battery at?"*, *"open Safari"*.
+You press **⌥ Space** (or just say its name), a glowing orb appears on your screen, and you just talk to it. It answers out loud, in character, usually in about a second. Small things it does on the spot: *"turn the brightness down"*, *"what's my battery at?"*, *"open Safari"*.
 
 For real work (*"find the biggest files in my Downloads"*, *"read these release notes and tell me if I should update"*) it doesn't try to do everything itself. It **sends out a unit**: a separate AI worker that goes off, does the job in the background, and reports back. You keep talking while the units work. You can watch them orbit the orb as little amber satellites.
 
@@ -22,9 +22,9 @@ And because an assistant that can touch your computer should never act behind yo
 
 ## See it
 
-> These screenshots show the 0.7.2 look. The notch design (0.15) replaces the corner orb; new screenshots come after the Mac shakedown.
+> These screenshots show the 0.7.2 look; new ones come after the Mac shakedown.
 
-<!-- TODO screenshots for 0.15+: notch resting / summoned / listening / speaking / needs you, full view grown from the notch, Routines, Memory, Settings (power modes) -->
+<!-- TODO screenshots: orb states (resting, listening, speaking, needs you), full view, Routines, Memory, Settings (power modes) -->
 
 <table>
 <tr>
@@ -92,7 +92,7 @@ The name: for a while it was going to be **Prometheus**, the figure from Greek m
 | 0.12 | **Routines:** morning briefing at the first unlock, digests, routines set by voice | to test |
 | 0.13 | **Shakedown:** one script tests everything on the Mac (`talker/shakedown.sh`) | now |
 | 0.14 | **Power-aware:** Plugged in, Balanced and Saver modes, the model sleeps when idle in Saver, quiet during calls, "what did you hear today" | to test |
-| 0.15 | **The notch:** the orb drops out from under the notch, captions and approvals come out of it, the full view grows from it | to test |
+| 0.15 | The notch: tried and dropped (user, 2026-10-26); the floating orb stays | dropped |
 | 0.16 | **Knows what you're looking at:** "summarise this", "remind me about this page"; **undo** the last change | to test |
 | 0.17 | **In your apps:** "Ask Ultron About This" in the right-click Services menu, `ultron://` links, writing help on selected text | to test |
 | 0.18 | **Messages and small proactive help:** read and send texts (sending always asks); battery, disk, leave-now and backup lines | to test |
@@ -132,7 +132,7 @@ For the curious, here's what each part runs on.
 | Wiring | Streams audio in and out in real time | [Pipecat](https://github.com/pipecat-ai/pipecat), WebRTC, FastAPI |
 | Units | Do the actual work, in the background | [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude -p`): Haiku for units, Sonnet for squads, Opus for the Legion |
 | Strings | Checks every unit action, asks you when needed | A Claude Code `PreToolUse` hook in Python |
-| The orb | The menu-bar app, the notch, hotkeys, caption bubble, Services menu, `ultron://` links | Swift, AppKit, Liquid Glass, WebKit |
+| The orb | The menu-bar app, the floating orb, hotkeys, caption bubble, Services menu, `ultron://` links | Swift, AppKit, Liquid Glass, WebKit |
 | Mac reach | Calendar, reminders, contacts, Accessibility, the mic and camera in use, Apple's on-device model | `ultronctl`, a small Swift tool (EventKit, Contacts, Vision, MapKit, CoreAudio, Foundation Models) |
 | The visuals | The particle orb and the full view | Plain HTML, Canvas 2D and JavaScript, no framework |
 

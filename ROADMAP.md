@@ -397,7 +397,7 @@ Built so far is far ahead of what has run on the Mac: everything from 0.7.4 to 1
 |---|---|---|
 | 0.13 | Shakedown on the Mac | Build everything built since 0.7.4; `try_tools.py`, every `test_e2e.py` check, permission prompts; fix what breaks. Measure idle cost (Activity Monitor energy, CPU, GPU) as the baseline. |
 | 0.14 | Power-aware core | Power modes (plugged in, Balanced, Saver below 30% or in Low Power Mode): models unload when idle and wake on demand, room listening off in Saver, the orb draws nothing at rest, polling replaced by macOS events where possible, overnight jobs only on power. **Quiet in calls:** no speaking while another app uses the mic or camera. **Privacy log:** "what did you hear today", with delete. |
-| 0.15 | The notch | The orb drops out from under the notch; captions, approvals and the briefing come out of the notch; the full view grows from it; a pill at the top on screens without a notch. Mock-up: the Ultron redesign canvas. |
+| 0.15 | ~~The notch~~ (dropped) | Built 2026-10-26 (a small orb beside the notch, Liquid Glass fading from black), tried and scrapped by the user the same day: the floating orb stays. The code is in git history (commits b21d7d2 to 3921d40, reverted). |
 | 0.16 | Knows what you're looking at, and undo | The front app, window title and selected text as context ("summarise this", "reply to this", "remind me about this page"), read through Accessibility, always as data. **Undo** for the last change (volume, Wi-Fi, a moved file, a quit app, a deleted reminder). |
 | 0.17 | In your apps | "Ask Ultron About This" and "Remind Me About This" in the right-click Services menu, an `ultron://` link scheme (ask, brief, routine, show), timers and alarms in the Clock app (`docs/clock-shortcuts.md`), writing help on selected text ("make this shorter", "fix the grammar") by the local model. Dropped (user, 2026-10-26): Shortcuts and Spotlight actions, the Raycast extension. Share sheet not built: it needs an app-extension bundle that `build.sh` can't make (`docs/in-your-apps.md`). |
 | 0.18 | Messages and small proactive help | Messages: read new messages, "text Sam I'm late" (sending always asks). Proactive lines only when they matter: battery low with the app using most power, disk nearly full with what to clear, leave-now for events with a place, the Time Machine backup getting old. |
@@ -407,7 +407,7 @@ Built so far is far ahead of what has run on the Mac: everything from 0.7.4 to 1
 **Built 2026-10-26, none of it compiled or run on the Mac yet** (Python self-checks, tool phrases and the Strings bypass suite pass on Linux; Swift written without a compiler):
 - 0.13: `talker/shakedown.sh` (build, every self-check, `ultronctl` reads, `try_tools.py`, idle cost; `--live` adds the end-to-end checks; log in `talker/shakedown.log`). `ultronctl` completion handlers now set a box instead of a captured variable (a likely compile error if the SDK marks them `@Sendable`).
 - 0.14: `power.py` (modes from `pmset`, cached a minute; "saver mode", "power mode auto", `/api/power`), `unload.py` (Saver: the talker model stops after 5 idle minutes and restarts on ⌥ Space; wake time unmeasured), `calls.py` + `ultronctl inuse` (mic through CoreAudio, camera through AVFoundation; routines, briefings and timers stay quiet in a call), `privacy.py` ("what did you hear today", delete asks every time; dropped room talk kept as heard-only lines), overnight memory learning only on power, the orb still at rest by mode.
-- 0.15: `mac/Sources/Ultron/Notch.swift` and the page's `shell=notch` (approved Main board: small orb under the notch, widening for mic level, captions, approvals; amber dot while a timer runs; full view grows from the notch); menu "Where Ultron lives".
+- 0.15: the notch, built and then reverted at the user's request (see the table).
 - 0.16: `context.py` + `ultronctl context` (front app, window, selection, as data), `undo.py` (journal of the last 20 changes; "undo that").
 - 0.17: `apps.py`, `Apps.swift`, `writing.py`, Info.plist `NSServices` and `CFBundleURLTypes`; replies to shared text ask before every change.
 - 0.18: `messages.py` (chat.db read-only, needs Full Disk Access; "text Sam ..." always asks, never Always-allowed), `proactive.py` (battery, disk, leave-now, Time Machine age; once a day each, quiet in calls), `ultronctl whois`.
@@ -513,7 +513,7 @@ Add anything here. Pick from it when choosing the next version.
   - **Downloads tidy-up**: a new file in Downloads offered a place ("this looks like a receipt: put it in Finance?"); never moves without a yes.
   - **Voice memos to Notes**: "take a note" dictates a longer note into Notes, cleaned up by the local model.
   - **Mac health line**: pending macOS updates, backup age, disk and battery health, in the full view and when asked "how's my Mac?".
-  - **Translation**: Apple's on-device translation for selected text or a spoken sentence (needs a small Swift window, so after the notch work).
+  - **Translation**: Apple's on-device translation for selected text or a spoken sentence (needs a small Swift window).
   - **iPhone in the loop**: the phone-approval channel also carries "brief me" and the briefing text, for mornings away from the Mac.
   - **Per-app manners**: quieter in some apps (Keynote presenting, games, full-screen video), learned from when the user mutes it.
 
