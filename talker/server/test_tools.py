@@ -48,6 +48,13 @@ MARKERS = {"wifi off": ("wifi", "off"), "weather tomorrow": ("weather", "tomorro
            "note new|groceries|milk": ("note", "new|groceries|milk"), "files recent yesterday pdf": ("files", "recent yesterday pdf"),
            "calc 12 times 7": ("calc", "12 times 7"), "volume 30": ("volume", "30"), "weather today|Paris": ("weather", "today|Paris")}
 
+# 1.3 stats
+YES.update({"how am I using you": ("stats", "week"), "show my stats": ("stats", "week"), "what are my stats": ("stats", "week"),
+            "usage stats": ("stats", "week"), "how much have I used you this week": ("stats", "week"),
+            "show my stats for today": ("stats", "today"), "how am I using you today": ("stats", "today")})
+NO += ["what are stats", "tell me about statistics", "how do I use you to send email", "show me the stats of the match"]
+MARKERS.update({"stats week": ("stats", "week"), "stats today": ("stats", "today")})
+
 bad = []
 for said, want in YES.items():
     got = M.parse_quick(said)

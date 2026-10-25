@@ -643,3 +643,39 @@ async def approve(action, value, unit="Ultron"):
         ALLOWED.parent.mkdir(parents=True, exist_ok=True)
         ALLOWED.write_text(json.dumps(sorted(_remembered() | {key})))
     return ans in ("once", "always")
+
+
+# ---------- 1.3 stats: the stats tool, and Mac approvals in the Strings log ----------
+import stats  # noqa: E402  (stdlib only; it imports this module lazily)
+
+STATS_TOOL = ("stats", lambda v: v in ("", "week", "today"), lambda v: stats.spoken("today" if v == "today" else ""),
+              [(r"(?:show|give|tell) (?:me )?(?:my |the )?(?:usage )?stats (?:for )?today|(?:what are )?my (?:usage )?stats (?:for )?today|"
+                r"today'?s (?:usage )?stats|how (?:am i using|have i used|did i use) you today", "today"),
+               (r"how am i using you|how (?:have|do) i (?:been )?us(?:e|ing) you(?: this week)?|"
+                r"(?:show|give|tell) (?:me )?(?:my |the )?(?:usage )?stats(?: for (?:this|the) week)?|"
+                r"(?:what are )?my (?:usage )?stats(?: this week)?|usage stats|how much (?:have i|do i) use(?:d)? you(?: this week)?", "week")],
+              lambda v: False, "stats week|today (how the user uses you: days, reply time, share answered locally, units)")
+TOOLS.append(STATS_TOOL)
+M.register(STATS_TOOL[0], STATS_TOOL[1], STATS_TOOL[2], asks=STATS_TOOL[4])
+for _rx, _val in STATS_TOOL[3]:
+    M.EXTRA_RULES.append((re.compile(M._PRE + "(?:" + _rx + ")" + M._POST, re.I), ("stats", _val)))
+
+# A change that asks first runs through mac_actions.run, which logs it as tool "mac". The user's answer is logged
+# here as tool "Mac", so stats.unapproved can tell an approved change from one that ran without asking.
+_ask_first = approve
+
+
+async def approve(action, value, unit="Ultron"):  # noqa: F811  wraps the approve above
+    key = _remember_key(action, value)
+    remembered = key is not None and key in _remembered()
+    ok = await _ask_first(action, value, unit)
+    reason = (f"always allowed by the user ({key})" if remembered else "approved by user") if ok else "not approved by the user"
+    try:
+        M.LOG.parent.mkdir(parents=True, exist_ok=True)
+        with M.LOG.open("a") as f:
+            f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "unit": unit, "tool": "Mac",
+                                "input": json.dumps({"action": action, "value": str(value)}),
+                                "decision": "allow" if ok else "deny", "reason": reason}) + "\n")
+    except OSError:
+        pass
+    return ok

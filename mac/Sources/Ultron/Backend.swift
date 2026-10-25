@@ -16,6 +16,9 @@ final class Backend {
     private var pid: pid_t = 0
     private var wanted = false
     private var starts: [Date] = []
+    /// 1.4: a backend that stops answering (hung, not exited) is restarted too: 3 missed checks, 30 s apart.
+    private var watchdog: Timer?
+    private var misses = 0
 
     var repo: String {
         UserDefaults.standard.string(forKey: "repoPath")
@@ -36,6 +39,8 @@ final class Backend {
 
     func stop() {
         wanted = false
+        watchdog?.invalidate()
+        watchdog = nil
         if pid != 0 {
             note("stopping backend (group \(pid))")
             // SIGTERM the whole group (run.sh, llama-server, bot.py); SIGKILL after 3 s.
@@ -119,8 +124,28 @@ final class Backend {
     private func waitUntilUp() {
         ping { up in
             guard self.wanted, self.pid != 0 else { return }
-            if up { self.status = .running; self.onReady?() }
+            if up { self.status = .running; self.onReady?(); self.watch() }
             else { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.waitUntilUp() } }
+        }
+    }
+
+    /// Every 30 s while the app owns a running backend: ping it; after 3 misses in a row, restart it.
+    private func watch() {
+        watchdog?.invalidate()
+        misses = 0
+        watchdog = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.checkAlive() }
+    }
+
+    private func checkAlive() {
+        guard wanted, owned, status == .running else { return }
+        ping(timeout: 5) { up in
+            guard self.wanted, self.owned, self.status == .running else { return }
+            self.misses = up ? 0 : self.misses + 1
+            if self.misses >= 3 {
+                self.note("backend not answering for 90 s, restarting")
+                self.misses = 0
+                self.restart()
+            }
         }
     }
 
@@ -132,8 +157,8 @@ final class Backend {
         try? h.close()
     }
 
-    private func ping(_ done: @escaping (Bool) -> Void) {
-        var req = URLRequest(url: Self.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1)
+    private func ping(timeout: TimeInterval = 1, _ done: @escaping (Bool) -> Void) {
+        var req = URLRequest(url: Self.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         req.httpMethod = "GET"
         URLSession.shared.dataTask(with: req) { _, resp, _ in
             DispatchQueue.main.async { done(resp != nil) }

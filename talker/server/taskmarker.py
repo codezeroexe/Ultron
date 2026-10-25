@@ -16,6 +16,7 @@ from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 import gate
 import mac_actions
 import personality
+import stats  # 1.3: one line per handled user turn in requests.jsonl
 import tools  # registers the 0.8-0.8.2 tools into mac_actions
 from tasks import report_message
 
@@ -185,10 +186,12 @@ class ControlWords(FrameProcessor):
         if pid:
             logger.info(f"Personality switch heard ({frame.text.strip()!r}): {pid}")
             await personality.switch(pid)
+            stats.record("control")
             return
         kind = control_phrase(frame.text) if isinstance(frame, TranscriptionFrame) else None
         if kind:
             logger.info(f"Control phrase heard ({frame.text.strip()!r}): {kind}")
+            stats.record("control")
             await self.push_frame(RTVIServerMessageFrame(data={"type": kind}))
             if kind == "sleep":
                 await self.push_frame(TTSSpeakFrame("[calm] Going dark."))
@@ -197,6 +200,8 @@ class ControlWords(FrameProcessor):
             return await self.push_frame(frame, direction)
         last = self.last if time.monotonic() - self.last_at < FOLLOW_SECS else None
         quick = mac_actions.parse_quick(frame.text, last)
+        if quick:
+            stats.record("quick", action=quick[0])
         if quick and mac_actions.needs_ask(*quick):  # a change that asks first; the answer comes through here, so don't block
             logger.info(f"Quick action heard ({frame.text.strip()!r}): {quick}, asking first")
             async def note(text):
@@ -228,6 +233,7 @@ class TaskMarker(FrameProcessor):
         self.reply, self.tasked = "", False  # this reply's spoken text, and whether it started a task
         self.mac_ran = False  # this reply ran a [mac: ...] marker
         self.hush = False  # this reply switched personality: say none of it
+        self.sent = False  # this reply started a Claude or local task (1.3 stats: recorded when the task ends)
         self.mine = set()  # ids of tasks this session started; the server routes their events back here
         self.queue = None  # PipelineTask.queue_frames, set by bot.py
         self.bot_speaking = self.user_speaking = False
@@ -249,7 +255,9 @@ class TaskMarker(FrameProcessor):
                 await self.push_frame(LLMTextFrame(text), direction)
             await self._mac_guard(self.reply + text)
             await self._claim_guard(self.reply + text)
+            self._count_turn()
             self.reply, self.tasked, self.mac_ran, self.hush = "", False, False, False
+            self.sent = False
         elif isinstance(frame, BotStartedSpeakingFrame):
             self.bot_speaking = True
             self.spoke.set()
@@ -301,13 +309,23 @@ class TaskMarker(FrameProcessor):
                 await self._note(mac_note("", cmd, result))
                 await self.push_frame(TTSSpeakFrame("[quick] " + result))
             elif kind == "task" and value and self.runner:
-                self.tasked = True
+                self.tasked = self.sent = True
                 tid = self.runner.start(value)
                 self.mine.add(tid)
                 # The marker never reaches the saved reply, so note it for the talker's memory.
                 await self.queue([LLMMessagesAppendFrame(
                     [{"role": "user", "content": f"(Note, not from the user: you started task {tid}: {value})"}],
                     run_llm=False)])
+
+    def _count_turn(self):
+        """1.3 stats: how the reply that just ended answered the user. Replies to a task report or a note aren't user
+        turns; a reply that started a task is recorded when the task ends (stats.record_task)."""
+        said = next((m.get("content") for m in reversed(self.context.get_messages()[1:] if self.context else [])  # [0]: instructions
+                     if m.get("role") == "user" and not str(m.get("content")).startswith("(Note")), None)
+        if not isinstance(said, str) or said.startswith("TASK REPORT") or self.sent:
+            return
+        # tasked without a task: a [mac: ...] marker ran, or the made-up-level guard ran the real action
+        stats.record("control" if self.hush else "tool" if self.tasked else "talker")
 
     async def _note(self, text):
         if self.queue:
@@ -421,6 +439,8 @@ class TaskMarker(FrameProcessor):
 
 
 if __name__ == "__main__":  # self-check for the marker filter
+    import os, tempfile
+    os.environ["ULTRON_STATE_DIR"] = tempfile.mkdtemp()  # 1.3: the turns these checks handle go to a scratch requests.jsonl
     f = MarkerFilter()
     chunks = ["[quick] On", " it. [ta", "sk: Find the big", "gest file in ~/Downloads.]", ""]
     out, found = "", []
@@ -674,4 +694,29 @@ if __name__ == "__main__":  # self-check for the marker filter
         assert len(out) == 1 and out[0].text == "what day is friday", out  # only the question goes on
         assert control_phrase("hey jarvis go to sleep") == "sleep" and control_phrase("friday, show me") == "expand"
     asyncio.run(switch_check())
+
+    # 1.3 stats: the checks above handled quick actions, [mac] replies, task replies and switches; each user turn is
+    # one line in requests.jsonl, task replies none (their line comes when the task ends)
+    import json
+    from pathlib import Path
+    hows = [json.loads(line)["how"] for line in (Path(os.environ["ULTRON_STATE_DIR"]) / "requests.jsonl").read_text().splitlines()]
+    assert {"quick", "tool", "control"} <= set(hows) and "claude" not in hows, hows
+    async def count_check():
+        class Ctx:
+            def __init__(self, msgs): self.msgs = msgs
+            def get_messages(self): return self.msgs
+        tm, seen = TaskMarker(), []
+        async def push(frame, direction=None): pass
+        tm.push_frame = push
+        real, stats.record = stats.record, lambda how, **k: seen.append(how)
+        for said, reply in [("what's the capital of France", "[calm] Paris."), ("TASK REPORT (task 1, done): x", "[calm] Done."),
+                            ("dim it", "[quick] Dimming. [mac: brightness down]")]:
+            tm.context = Ctx([{"role": "user", "content": "instructions"}, {"role": "user", "content": said},
+                              {"role": "user", "content": "(Note, not from the user: x)"}])
+            await tm.process_frame(LLMTextFrame(reply), FrameDirection.DOWNSTREAM)
+            await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+        stats.record = real
+        assert seen == ["talker", "tool"], seen  # the report's reply is not a user turn
+    mac_actions.run = lambda a, v: f"{a} {v}."
+    asyncio.run(count_check())
     print("check ok")

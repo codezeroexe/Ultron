@@ -100,9 +100,16 @@ class TTSMLXIsolated(TTSService):
             raise RuntimeError("TTS worker exited")
         return msg
 
+    def alive(self) -> bool:
+        """The worker process is running (health.py reports it; a dead one starts again on the next sentence)."""
+        return bool(self._process and self._process.poll() is None)
+
     async def _initialize_if_needed(self) -> bool:
-        if self._initialized:
+        if self._initialized and self.alive():
             return True
+        if self._initialized:  # the worker died: the new one needs its model and voice again, not just _write's restart
+            logger.warning("TTS worker exited; starting a new one for this sentence")
+            self._initialized = False
         try:
             self._write({"cmd": "init", "model": self._model_name, "voice": self._voice,
                          **({"depth": self._depth} if self._depth is not None else {})})
