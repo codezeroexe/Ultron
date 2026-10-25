@@ -1,0 +1,9 @@
+# Talker candidates for the 0.7.3 benchmark: name|Hugging Face repo|file pattern.
+# download_models.sh fetches the matching .gguf into ~/.lmstudio/models/<repo>, bench_models.sh runs them.
+Gemma 4 E4B retune (baseline)|HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive|*Q4_K_M.gguf
+Gemma 4 E4B instruct|unsloth/gemma-4-E4B-it-GGUF|*UD-Q4_K_XL.gguf
+Gemma 4 E2B instruct|unsloth/gemma-4-E2B-it-GGUF|*-Q4_K_M.gguf
+Qwen3-4B instruct 2507|unsloth/Qwen3-4B-Instruct-2507-GGUF|*-Q4_K_M.gguf
+Hermes 3 8B|NousResearch/Hermes-3-Llama-3.1-8B-GGUF|*Q4_K_M.gguf
+Dolphin 3.0 8B|dphn/Dolphin3.0-Llama3.1-8B-GGUF|*Q4_K_M.gguf
+Stheno v3.2 8B|QuantFactory/L3-8B-Stheno-v3.2-GGUF|*Q4_K_M.gguf
