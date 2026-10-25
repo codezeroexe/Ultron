@@ -390,5 +390,14 @@ if __name__ == "__main__":
     else:
         import mlx_whisper
         mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=STT_MODEL)
+    # Warm the talker: llama-server keeps the processed prompt, so the persona is read once here instead of on the
+    # first turn of each session (the first reply's llm stage took about 3 s, later ones about 0.2 s).
+    import json, urllib.request
+    try:
+        warm = json.dumps({"model": "ultron", "max_tokens": 1, "messages": [{"role": "user", "content": SYSTEM_INSTRUCTION}]})
+        urllib.request.urlopen(urllib.request.Request(LLM_URL + "/chat/completions", warm.encode(),
+                                                      {"Content-Type": "application/json"}), timeout=60).read()
+    except Exception as e:
+        logger.warning(f"Talker warm-up failed ({e}); the first reply will be slower")
     # A connected page would hold a graceful shutdown open forever; 2 s is enough to finish in-flight requests.
     uvicorn.run(app, host=args.host, port=args.port, timeout_graceful_shutdown=2)

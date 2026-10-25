@@ -103,7 +103,7 @@ async def speed(limit):
             await main(f.name, 60)
         except AssertionError:
             pass  # no task expected here; the task checks don't apply
-    lines = LOG.read_text()[start:].splitlines()
+    lines = LOG.read_bytes()[start:].decode(errors="replace").splitlines()  # start is in bytes; the log has emoji
     totals = [float(m.group(1)) for l in lines if (m := re.search(r"TURN total ([\d.]+)s", l))]
     cuts = [float(m.group(1)) for l in lines if (m := re.search(r"TURN interrupt stop ([\d.]+)s", l))]
     print("reply times:", totals, "| interrupt stops:", cuts)
