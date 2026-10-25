@@ -7,9 +7,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var bubble = BubbleController(orb: orb)
     let locator = Locator()
     let events = SystemEvents()  // 0.12: unlock and wake, for routines
+    let apps = AppsBridge()  // 0.17: the Services menu and ultron:// links (Apps.swift)
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     var talk, presence, corner, captions, mute, restart, startStop, login, persona, addressed: NSMenuItem!
+
+    // ---- 0.17 apps: links are handled from before launch finishes, so a link that launched the app is caught ----
+    func applicationWillFinishLaunching(_ n: Notification) { apps.installLinks() }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menu.delegate = self
@@ -46,11 +50,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         orb.onBubble = { [bubble] m in bubble.handle(m) }
         orb.onState = { [weak self] in self?.refreshIcon(); self?.hideWhenDone() }
         backend.onChange = { [weak self] in self?.refreshIcon() }
-        backend.onReady = { [orb, locator] in orb.load(); locator.resend() }
+        backend.onReady = { [orb, locator, apps] in orb.load(); locator.resend(); apps.backendReady() }
         locator.log = { [backend] s in backend.note(s) }
         locator.start()
         events.log = { [backend] s in backend.note(s) }
         events.start()
+        // ---- 0.17 apps: Services ("Ask Ultron About This", "Remind Me About This") and ultron:// links ----
+        apps.log = { [backend] s in backend.note(s) }
+        apps.onShow = { [orb] in if !orb.visible { orb.show() } }
+        apps.onFull = { [orb] in if !orb.visible { orb.show() }; if !orb.isFull { orb.setMode(full: true) } }
+        NSApp.servicesProvider = apps
+        NSUpdateDynamicServices()
+        // ---- end 0.17 apps ----
         refreshIcon()
         backend.start()  // the orb stays hidden until ⌥ Space summons it
     }

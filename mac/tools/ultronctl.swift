@@ -10,6 +10,7 @@
 //   fm status | fm ask | fm pick | fm serve   (0.19, Apple's on-device model; JSON in and out, see the fm block)
 //   context (the front app, window title, selected text; never a password field) | unremind <title>   (0.16)
 //   remind <title> [due ISO, or ""] [link]   (0.16: the link goes in the reminder's URL and notes)
+//   selection: the selected text in the front app, as {"text", "app"}   (0.17 writing help, Accessibility)
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -319,6 +320,17 @@ func typeText(_ text: String) -> Never {
     out("Typed.")
 }
 
+// ---- 0.17 apps: the selected text, for writing help. Read only; the backend treats it as data. ----
+func selection() -> Never {
+    needAX()
+    if focusedIsSecure() { fail("That's a password field; I don't read those.") }
+    let sys = AXUIElementCreateSystemWide()
+    guard let f = attr(sys, kAXFocusedUIElementAttribute),
+          let s = attr(f as! AXUIElement, kAXSelectedTextAttribute) as? String, !s.isEmpty else { fail("No text is selected.") }
+    json(["text": String(s.prefix(8000)), "app": NSWorkspace.shared.frontmostApplication?.localizedName ?? ""] as [String: Any])
+}
+// ---- end 0.17 apps ----
+
 let KEYS: [String: Int] = ["a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F,
     "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "l": kVK_ANSI_L, "m": kVK_ANSI_M,
     "n": kVK_ANSI_N, "o": kVK_ANSI_O, "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R, "s": kVK_ANSI_S, "t": kVK_ANSI_T,
@@ -553,6 +565,7 @@ case "app" where arg1 == "click" && a.count == 4: appClick(a[2], a[3])
 case "type" where a.count == 2: typeText(a[1])
 case "key" where a.count == 2: key(a[1])
 case "fm": fmCommand(a)  // 0.19
+case "selection": selection()  // 0.17
 case "eta" where a.count == 4: if let la = Double(a[1]), let lo = Double(a[2]) { eta(la, lo, a[3]) } else { fail("Bad coordinates.") }
 default: fail("usage: ultronctl bluetooth|nightshift on|off|status, keylight N|status, lock, events FROM TO, reminders, remind TITLE [DUE], contact NAME, define WORD, ocr PATH, eta LAT LON PLACE, fm status|ask|pick|serve")
 }

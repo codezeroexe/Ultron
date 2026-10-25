@@ -34,6 +34,32 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSContactsUsageDescription</key><string>Ultron looks up a contact's number or email when you ask.</string>
   <key>NSAppleEventsUsageDescription</key><string>Ultron reads Mail and Notes, sends the messages you approve, and controls apps when you ask.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>Ultron turns Bluetooth on and off when you ask.</string>
+  <!-- 0.17 apps: right-click Services on selected text, and ultron:// links (mac/Sources/Ultron/Apps.swift) -->
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Ask Ultron About This</string></dict>
+      <key>NSMessage</key><string>askAboutThis</string>
+      <key>NSPortName</key><string>Ultron</string>
+      <key>NSSendTypes</key><array><string>NSStringPboardType</string><string>public.utf8-plain-text</string></array>
+      <key>NSRequiredContext</key><dict/>
+    </dict>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Remind Me About This</string></dict>
+      <key>NSMessage</key><string>remindAboutThis</string>
+      <key>NSPortName</key><string>Ultron</string>
+      <key>NSSendTypes</key><array><string>NSStringPboardType</string><string>public.utf8-plain-text</string></array>
+      <key>NSRequiredContext</key><dict/>
+    </dict>
+  </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>dev.ultron.app.link</string>
+      <key>CFBundleURLSchemes</key><array><string>ultron</string></array>
+    </dict>
+  </array>
+  <!-- end of 0.17 apps -->
   <key>UltronRepoPath</key><string>$REPO</string>
 </dict>
 </plist>
@@ -48,4 +74,7 @@ else
   echo "warning: no '$ID' identity, signing ad-hoc (macOS will ask for the mic again)"
   codesign -s - --force "$APP"
 fi
+# 0.17: tell macOS about the Services and the ultron:// scheme now, not at the next login.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null || true
+/System/Library/CoreServices/pbs -update 2>/dev/null || true
 echo "$PWD/$APP"

@@ -767,3 +767,34 @@ for _name, _valid, _run, _phrases, _asks, _help in CONTEXT_TOOLS:
     else:
         M.EXTRA_RULES.extend(_rules)
 # ---- end 0.16 context ----
+# ---- 0.17 apps: writing help on the selected text (writing.py); Services and ultron:// links live in apps.py ----
+import writing  # noqa: E402
+
+_SEL = r"(?:this|that|the selection|the selected text|my selection|the text|what i(?:'ve)? selected)"  # not bare "it": that may mean a reply
+_CLIP = r"(?:the |my )?clipboard(?: text)?|what'?s on (?:the |my )?clipboard"
+WRITING_TOOL = ("writing", writing.valid, writing.run,
+                [(rf"(?:make|get) {_SEL} (?:shorter|more concise|briefer)|shorten {_SEL}|cut {_SEL} down", "shorter"),
+                 (rf"(?:make|get) (?:{_CLIP}) (?:shorter|more concise|briefer)|shorten (?:{_CLIP})", "shorter|clipboard"),
+                 (rf"(?:fix|correct) (?:the )?(?:grammar|spelling|typos)(?: (?:in|of|on) {_SEL})?|proofread {_SEL}", "grammar"),
+                 (rf"(?:fix|correct) (?:the )?(?:grammar|spelling|typos) (?:in|of|on) (?:{_CLIP})|proofread (?:{_CLIP})", "grammar|clipboard"),
+                 (rf"make {_SEL} (?:more )?(?:formal|professional|polite)", "formal"),
+                 (rf"make (?:{_CLIP}) (?:more )?(?:formal|professional|polite)", "formal|clipboard"),
+                 (rf"make {_SEL} (?:more )?(?:casual|friendly|relaxed|informal)", "casual"),
+                 (rf"make (?:{_CLIP}) (?:more )?(?:casual|friendly|relaxed|informal)", "casual|clipboard"),
+                 (rf"make {_SEL} (?:simpler|easier to read|clearer)|simplify {_SEL}", "simpler"),
+                 (rf"make (?:{_CLIP}) (?:simpler|easier to read|clearer)|simplify (?:{_CLIP})", "simpler|clipboard"),
+                 (rf"(?:rewrite|reword|rephrase) {_SEL}", "rewrite"),
+                 (rf"(?:rewrite|reword|rephrase) (?:{_CLIP})", "rewrite|clipboard"),
+                 (r"(?:replace|swap) (?:the selection|the selected text|my selection)(?: with (?:that|it|the new (?:one|version|text)))?|"
+                  r"replace it with (?:that|the new (?:one|version|text))|put (?:that|the new (?:one|version|text)) in(?: place)?|"
+                  r"put it in place", "replace")],
+                writing.asks,
+                "writing shorter|grammar|formal|casual|simpler|rewrite (edits the selected text onto the clipboard; add |clipboard "
+                "to edit the clipboard instead) | writing replace (types the last edit over the selection; asks first)")
+TOOLS.append(WRITING_TOOL)
+M.register(WRITING_TOOL[0], WRITING_TOOL[1], WRITING_TOOL[2], asks=WRITING_TOOL[4])
+for _rx, _val in WRITING_TOOL[3]:
+    M.EXTRA_RULES.append((re.compile(M._PRE + "(?:" + _rx + ")" + M._POST, re.I), ("writing", _val)))
+# Typing into another app, and anything a reply to shared text (Services, a link) wants to run: asked every time.
+NEVER_REMEMBER |= {"writing", "shared", "link"}
+# ---- end 0.17 apps ----

@@ -578,6 +578,120 @@ async def say(d: dict):
     return {"ok": True}
 
 
+# ---- 0.17 apps: the Services menu and ultron:// links (apps.py; the app side is mac/Sources/Ultron/Apps.swift) ----
+import apps  # noqa: E402
+import mac_actions  # noqa: E402
+import tools  # noqa: E402
+from pipecat.frames.frames import LLMMessagesAppendFrame  # noqa: E402
+
+LINKS = apps.Throttle(3.0)  # any web page can open an ultron:// link: one every 3 s at most
+OWN_PAGE = ("http://localhost:7860", "http://127.0.0.1:7860")
+
+
+def from_app(request):
+    """The Mac app (its requests carry no Origin) or this server's own page. A web page's request carries its Origin,
+    so a page in the browser can't use these routes even with the Mac's address."""
+    if request.client is None or request.client.host not in LOCAL:
+        return False
+    origin = request.headers.get("origin")
+    return origin is None or origin in OWN_PAGE
+
+
+async def newest_session(wait=15.0):
+    """The newest connected session. Waits a little: a link can launch the app, and the page connects later."""
+    end = time.monotonic() + wait
+    while True:
+        live = [m for m in SESSIONS if m.queue]
+        if live or time.monotonic() >= end:
+            return live[-1] if live else None
+        await asyncio.sleep(0.5)
+
+
+async def _ask_now(m, note):
+    await m._quiet()  # not over Ultron's own sentence
+    await m.queue([LLMMessagesAppendFrame([{"role": "user", "content": note}], run_llm=True)])
+
+
+async def ask_shared(text, source):
+    """Shared text goes to the talker as data (apps.wrap), never as the user's words: it skips the quick commands,
+    can't answer an approval, and every change in the reply asks first (taskmarker.shared_turn)."""
+    note = apps.wrap(text, source)
+    if not note:
+        return JSONResponse({"ok": False, "error": "nothing to ask about"}, 400)
+    m = await newest_session()
+    if not m:
+        return JSONResponse({"ok": False, "error": "no session"}, 503)
+    logger.info(f"Shared text from {source}: {len(text)} characters")
+    asyncio.create_task(_ask_now(m, note))
+    return {"ok": True}
+
+
+async def say_or_notify(text):
+    if not await routine_speak("[calm] " + text):
+        routines.notify(text)
+
+
+@app.post("/api/ask", include_in_schema=False)
+async def ask(d: dict, request: Request):
+    """{text, source}: "services" (Ask Ultron About This) or "link". The text is data for the talker."""
+    if not from_app(request):
+        return JSONResponse({"error": "local only"}, 403)
+    source = str(d.get("source", ""))
+    if source not in apps.SOURCES:
+        return JSONResponse({"ok": False, "error": "unknown source"}, 400)
+    if source == "link" and not LINKS.allow():
+        return JSONResponse({"ok": False, "error": "too many links"}, 429)
+    return await ask_shared(str(d.get("text", "")), source)
+
+
+@app.post("/api/link", include_in_schema=False)
+async def open_link(d: dict, request: Request):
+    """{url}: an ultron:// link the app received. ask: answered as data; brief: the briefing (read-only); routine:
+    runs only after the user says yes (never "Always allow"); show: the app opens the full view itself."""
+    if not from_app(request):
+        return JSONResponse({"error": "local only"}, 403)
+    found = apps.parse_link(d.get("url", ""))
+    if not found:
+        return JSONResponse({"ok": False, "error": "unknown link"}, 400)
+    kind, arg = found
+    if kind == "show":
+        return {"ok": True}
+    if not LINKS.allow():
+        return JSONResponse({"ok": False, "error": "too many links"}, 429)
+    if kind == "ask":
+        return await ask_shared(arg, "link")
+    if kind == "brief":
+        async def brief():
+            await say_or_notify(await asyncio.to_thread(mac_actions.run, "routine", "briefing"))
+        asyncio.create_task(brief())
+        return {"ok": True}
+    r = routines.find(arg)
+    if not r:
+        return JSONResponse({"ok": False, "error": "no such routine"}, 404)
+    async def run_routine():
+        if await tools.approve("link", f"run the {r['name']} routine"):  # "link" is never remembered
+            await routines.SCHED.fire(r, datetime.now(), "link")
+    asyncio.create_task(run_routine())
+    return {"ok": True, "asking": True}
+
+
+@app.post("/api/remind", include_in_schema=False)
+async def remind_this(d: dict, request: Request):
+    """{text, source: "services"}: Remind Me About This. The user picked it from the menu, so it doesn't ask; links
+    can't add reminders. The title is the text's first line, never parsed for a time (it is data)."""
+    if not from_app(request):
+        return JSONResponse({"error": "local only"}, 403)
+    if d.get("source") != "services":
+        return JSONResponse({"ok": False, "error": "unknown source"}, 400)
+    title = apps.reminder_title(d.get("text", ""))
+    if not title:
+        return JSONResponse({"ok": False, "error": "no text"}, 400)
+    ok, out = await asyncio.to_thread(tools.ctl, "remind", title)
+    asyncio.create_task(say_or_notify("Added it to your reminders." if ok else (out or "Couldn't add the reminder.")))
+    return {"ok": ok}
+# ---- end 0.17 apps ----
+
+
 @app.post("/api/listen/open", include_in_schema=False)
 async def listen_open():
     """The page turned the mic on: the user summoned Ultron, so the next turns need no name."""

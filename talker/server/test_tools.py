@@ -232,3 +232,20 @@ assert M.needs_ask("unremind", "buy milk") and not M.needs_ask("context", "summa
 assert tools._remember_key("undo", "last") is None and tools._remember_key("unremind", "x") is None
 assert "context summarise" in tools.talker_help() and "undo" in tools.talker_help() and M.WRAP
 print(f"context and undo phrases ok ({len(C16)})")
+# ---- 0.17 apps: writing help on the selected text ----
+W = {"make this shorter": "shorter", "shorten this": "shorter", "fix the grammar": "grammar", "fix the spelling in this": "grammar",
+     "proofread this": "grammar", "make this more formal": "formal", "can you make this more casual please": "casual",
+     "simplify this": "simpler", "rewrite this": "rewrite", "rephrase the selection": "rewrite",
+     "make the clipboard shorter": "shorter|clipboard", "fix the grammar on the clipboard": "grammar|clipboard",
+     "rewrite the clipboard": "rewrite|clipboard", "replace the selection": "replace", "put it in place": "replace"}
+bad = [f"  {s!r}: got {M.parse_quick(s)}, want ('writing', {v!r})" for s, v in W.items() if M.parse_quick(s) != ("writing", v)]
+for s in ["make it shorter", "fix my car", "rewrite history", "what is the text", "put it in the fridge", "replace the battery"]:
+    if (got := M.parse_quick(s)) and got[0] == "writing":
+        bad.append(f"  {s!r} should not be writing help, got {got}")
+assert M.needs_ask("writing", "replace") and not M.needs_ask("writing", "grammar") and tools._remember_key("writing", "replace") is None
+assert tools._remember_key("shared", "lock ") is None and tools._remember_key("link", "run the news routine") is None
+assert M.parse_marker("writing formal|clipboard") == ("writing", "formal|clipboard") and "writing shorter" in tools.talker_help()
+if bad:
+    raise SystemExit("writing phrase check failed:\n" + "\n".join(bad))
+print(f"writing phrases ok ({len(W)} phrases)")
+# ---- end 0.17 apps ----
