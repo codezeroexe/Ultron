@@ -40,9 +40,8 @@ def _ask(prompt, n, timeout=2.0):
 def pick(question, options, text, context="", default=None):
     """The option the model picks for `text`, and its probability. On any error: (default or options[-1], 0)."""
     opts = "\n".join(f"{LETTERS[i]}) {o}" for i, o in enumerate(options))
-    # Fixed part first, the changing text last: llama-server reuses the already-read start of the prompt.
-    prompt = (f"{question}\n\n{opts}\n\nAnswer with the letter only.\n\n" + (f"{context}\n" if context else "")
-              + f"Text: \"{text}\"")
+    # Text before the options: measured more accurate (23/24) than options first (22/24), and no slower.
+    prompt = (f"{context}\n\n" if context else "") + f"{question}\n\nText: \"{text}\"\n\n{opts}\n\nAnswer with the letter only."
     t0 = time.monotonic()
     try:
         probs = _ask(prompt, len(options))
@@ -64,8 +63,9 @@ ADDRESSED = (
     "For the assistant: questions and requests a computer can answer or do (facts, weather, timers, music, the Mac, "
     "files, messages), and short replies to it like thanks, ok, that's all, never mind.\n"
     "For people, not the assistant: anything only a person can do (bring, pass, fetch, buy, cook, feed, pick up, drive), "
-    "anything said to someone by name or as mum, dad, honey, mate, guys, phone-call talk (hello, can you hear me), "
+    "anything that starts by calling a person (\"mum, ...\", \"Dave, ...\", \"guys, ...\"), phone-call talk (hello, can you hear me), "
     "stories about other people, chatting, singing, TV and reading aloud.\n"
+    "A request to the assistant can mention people: \"remind me to text dad later\" is for the assistant.\n"
     "Examples. For the assistant: \"what's the time in London\", \"skip this song\", \"ok thanks\", \"and tomorrow?\". "
     "For people: \"can you grab my keys\", \"dad, the car's here\", \"I'll call you back\", \"did you lock the door\".")
 
