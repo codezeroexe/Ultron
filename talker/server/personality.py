@@ -38,7 +38,8 @@ def current():
 
 def prompt(pid):
     """The talker's instructions for this personality."""
-    return ALL[pid]["character"] + "\n\n" + _rules
+    import tools  # the registered commands, listed for the talker (lazy: tools imports the Mac helpers)
+    return ALL[pid]["character"] + "\n\n" + _rules + "\n" + tools.talker_help()
 
 
 def public(pid):

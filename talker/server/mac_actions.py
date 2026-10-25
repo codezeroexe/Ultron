@@ -3,7 +3,9 @@ subprocess (never shell=True, 3 s timeout), returns a 2-5 word spoken confirmati
 log (~/.strings/log.jsonl) as tool "mac".
 Actions (action, value): volume N|up|down|mute|unmute|check, brightness N|up|down|check (N 0..100),
 appearance dark|light|toggle, media play|pause|next|previous, open <app name>, screen off, battery check,
-storage check."""
+storage check.
+More actions (device control, your data, helpers) come from tools.py through register(); they are the same to
+quick phrases, the talker's [mac: ...] marker and the Strings log."""
 import json
 import re
 import shutil
@@ -128,6 +130,8 @@ def _storage(_):
 def valid(action, value):
     """True only for an action and value on the allowlist."""
     value = str(value)
+    if action in EXTRA:
+        return bool(EXTRA[action][0](value))
     if action in ("volume", "brightness"):
         return value in ("up", "down", "check") or (action == "volume" and value in ("mute", "unmute")) or \
             (value.isdigit() and 0 <= int(value) <= 100)
@@ -135,6 +139,21 @@ def valid(action, value):
         return bool(APP.match(value))
     return value in {"appearance": ("dark", "light", "toggle"), "media": ("play", "pause", "next", "previous"),
                      "screen": ("off",), "battery": ("check",), "storage": ("check",)}.get(action, ())
+
+
+# Registered by tools.py: action -> (valid(value) -> bool, run(value) -> spoken line, asks(value) -> bool)
+EXTRA = {}
+EXTRA_RULES = []  # (compiled whole-utterance regex, (action, value or group number)), tried before "open <app>"
+
+
+def register(action, valid_fn, run_fn, rules=(), asks=lambda v: False):
+    EXTRA[action] = (valid_fn, run_fn, asks)
+    EXTRA_RULES.extend((re.compile(_PRE + "(?:" + r + ")" + _POST, re.I), a) for r, a in rules)
+
+
+def needs_ask(action, value):
+    """True when the action changes something the user should approve first (Strings)."""
+    return action in EXTRA and EXTRA[action][2](str(value))
 
 
 _RUN = {"volume": _volume, "brightness": _brightness, "appearance": _appearance, "media": _media,
@@ -146,7 +165,10 @@ def run(action, value):
     if not valid(action, value):
         _log(action, value, "rejected")
         return "Can't do that."
-    result = _RUN[action](str(value))
+    try:
+        result = (_RUN[action] if action in _RUN else EXTRA[action][1])(str(value))
+    except Exception as e:  # a tool's own failure is a spoken line, never a crash of the turn
+        result = f"That failed: {str(e)[:80]}"
     _log(action, str(value), result)
     return result
 
@@ -224,6 +246,18 @@ def parse_quick(text, last=None):
         if m:
             value = next(g for g in m.groups() if g) if isinstance(value, int) else value
             return (action, value) if valid(action, value) else None
+    for rx, (action, value) in EXTRA_RULES:
+        m = rx.match(t)
+        if m:
+            first = next((g for g in m.groups() if g), "")
+            if isinstance(value, int):  # a group number; 0: the first group that matched
+                value = m.group(value) if value else first
+            elif "{" in value:  # a template: {0} the first group that matched, {n} group n
+                value = value.replace("{0}", first)
+                value = re.sub(r"\{(\d)\}", lambda g: m.group(int(g.group(1))) or "", value)
+            value = (value or "").strip()
+            if valid(action, value):
+                return action, value
     m = _OPEN.match(t)
     if m:
         name = m.group(1).strip()
@@ -253,6 +287,9 @@ def parse_marker(s):
     m = re.match(r"open (.+)$", s, re.I)
     if m and valid("open", m.group(1).strip()):
         return "open", m.group(1).strip()
+    m = re.match(r"([a-z][\w-]*)\s*(.*)$", s, re.I)  # registered: "<action> <value>", e.g. "wifi off", "timer 10 minutes"
+    if m and m.group(1).lower() in EXTRA and valid(m.group(1).lower(), m.group(2).strip()):
+        return m.group(1).lower(), m.group(2).strip()
     return parse_quick(s)
 
 

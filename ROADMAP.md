@@ -310,7 +310,8 @@ Built: one file per personality in `talker/personalities/` (name, Kokoro voice, 
 ### Location (built 2026-10-25, not tried on the Mac)
 The user's request: weather units kept asking for the city. The app asks macOS for the location (one permission, at launch and every 3 hours), names the place and posts it to `/api/location`; saved in `~/.ultron/location.json` (`talker/server/place.py`). The talker's instructions say where the user is, and every unit brief ends with "(The user is in ...)".
 
-### 0.8-alpha: Device control, `ultronctl` part 1 (planned)
+### 0.8-alpha: Device control, `ultronctl` part 1 (built 2026-10-25 with 0.8.1 and 0.8.2, not yet tried on the Mac)
+Built: the tool registry `talker/server/tools.py` (one entry per tool: values, quick phrases, asks-first rule, run), registered into `mac_actions.py` so quick phrases, the talker's `[mac: ...]` marker and the Strings log treat every tool alike; `mac/tools/ultronctl.swift` (built by `mac/build.sh`) for Bluetooth, Night Shift, keyboard light and lock. Wi-Fi via `networksetup`, sleep via `pmset`, quit via AppleScript, Settings pages via URLs. Focus has no public API: it runs Shortcuts named "Ultron Focus On/Off" if they exist, else opens Focus settings. Asks first (bubble or voice, Always allow remembered in `~/.ultron/allowed.json`): quitting an app, Wi-Fi off, Bluetooth off. Checks: `test_tools.py` (72 phrases, 18 non-commands, markers), on the Mac `try_tools.py`.
 Plan: `plans/local-first.md`.
 A small Swift command-line tool shipped inside Ultron.app, so macOS permissions are granted once to Ultron and survive rebuilds. Runs fully offline.
 - `ultronctl wifi|bluetooth on|off|status`, `focus on|off`, `lock`, `sleep`, `display-off`, `keyboard-light N`, `night-shift`, `dnd`, `settings open <page>`, `app quit <name>`.
@@ -320,7 +321,8 @@ A small Swift command-line tool shipped inside Ultron.app, so macOS permissions 
 - Strings: `status` runs freely; changes ask, with Always allow per setting.
 - Done when: each command works from the terminal and by voice with the internet off.
 
-### 0.8.1-alpha: Your data, read locally (planned)
+### 0.8.1-alpha: Your data, read locally (built 2026-10-25, not yet tried on the Mac)
+Built: calendar today/tomorrow/week/next/free and reminders read and add (EventKit in `ultronctl`), contacts (Contacts framework), mail unread and from a person (Mail.app through AppleScript; subjects and senders only, never the text), Notes make/append/read (AppleScript), files find/open/reveal/recent by kind and day (Spotlight `mdfind`). Spoken times are parsed the same everywhere (`talker/server/when.py`). Not built: sending mail (planned to ask always), a cross-source index.
 Plan: `plans/local-first.md`. Replaces most of the Google connector work: macOS already holds the user's accounts.
 - Calendar and Reminders (EventKit, including Google accounts added to macOS): today, next meeting, free time, add a reminder.
 - Mail (Mail.app): unread, mail from a person, summaries by the local talker. Sending asks, always.
@@ -328,7 +330,8 @@ Plan: `plans/local-first.md`. Replaces most of the Google connector work: macOS 
 - Claude connectors stay as a fallback for what local can't do; their sends and edits always ask.
 - Done when: "what's my next meeting", "remind me at 5", "any mail from Sam?", "find yesterday's PDF" answer offline.
 
-### 0.8.2-alpha: Helpers and light web (planned)
+### 0.8.2-alpha: Helpers and light web (built 2026-10-25, not yet tried on the Mac)
+Built (`talker/server/helpers.py`): weather now/today/tomorrow/week and for a named city (Open-Meteo with the Mac's location), news headlines and topics (BBC and Google News RSS), maths (a real calculator) and unit conversions, timers and alarms (sound, notification and spoken), dictionary (macOS), clipboard, screenshot, screen text (Vision), travel time (MapKit). Not built: on-device translation (Apple's API needs a SwiftUI view), SearXNG search and page reading (still a unit), Music beyond play/pause/next.
 Plan: `plans/local-first.md`.
 - Offline: timers and alarms, maths and conversions, dictionary and thesaurus (macOS), on-device translation, clipboard, Music, screen text (on-device text recognition), screenshot to file.
 - Internet, no Claude: weather (Open-Meteo), news (RSS on the user's topics), commute time (Apple Maps), self-hosted search (SearXNG) with local answers, read and summarise a web page.

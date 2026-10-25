@@ -21,7 +21,7 @@ import time
 from pipecat_ai_small_webrtc_prebuilt.frontend import SmallWebRTCPrebuiltUI
 from pipecat.observers.loggers.user_bot_latency_log_observer import UserBotLatencyLogObserver
 from pipecat.observers.base_observer import BaseObserver
-from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame,
+from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, LLMTextFrame, TranscriptionFrame, TTSAudioRawFrame, TTSSpeakFrame,
                                    UserStartedSpeakingFrame, UserStoppedSpeakingFrame, VADUserStoppedSpeakingFrame)
 from loguru import logger
 
@@ -47,6 +47,7 @@ from tts_mlx_isolated import TTSMLXIsolated
 from tasks import TaskRunner, usage_today
 import gate
 from taskmarker import ControlWords, TaskMarker
+import helpers
 import personality
 import place
 
@@ -152,6 +153,23 @@ async def send_pages(data):
 
 
 gate.send = send_pages
+LOOP = None  # the server's event loop, for timers that fire on their own thread
+
+
+@app.on_event("startup")
+async def _keep_loop():
+    global LOOP
+    LOOP = asyncio.get_running_loop()
+
+
+async def say_everywhere(text):
+    """A timer or alarm went off: say it in every connected session (a sound and a notification play anyway)."""
+    for m in SESSIONS:
+        if m.queue:
+            await m.queue([TTSSpeakFrame(text)])
+
+
+helpers.announce = lambda text: LOOP and asyncio.run_coroutine_threadsafe(say_everywhere(text), LOOP)
 TASKS = TaskRunner(route_task_event)  # server-wide: a closed or reloaded page no longer cancels tasks
 
 

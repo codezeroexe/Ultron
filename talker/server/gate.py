@@ -23,7 +23,7 @@ V_ALWAYS = re.compile(r"^\W*(always( allow( it)?)?|allow( it)? always|always,? y
 V_ONCE = re.compile(r"^\W*(yes|yeah|yep|yup|allow( it)?( once)?|approved?|ok(ay)?|go ahead|do it|just once|once)" + _T, re.I)
 V_DENY = re.compile(r"^\W*(no|nope|nah|deny( it)?|denied|don'?t|do not|stop|cancel|stand down|no way)" + _T, re.I)
 
-TOOLS = {"Bash": "Run a command", "WebFetch": "Read a web page", "WebSearch": "Search the web", "Write": "Write a file",
+TOOLS = {"Mac": "Change something on the Mac", "Bash": "Run a command", "WebFetch": "Read a web page", "WebSearch": "Search the web", "Write": "Write a file",
          "Edit": "Edit a file", "MultiEdit": "Edit a file", "NotebookEdit": "Edit a notebook", "Read": "Read a file",
          "Task": "Start a helper", "Agent": "Start a helper"}
 

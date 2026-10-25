@@ -6,6 +6,7 @@ REPO="$(cd .. && pwd)"
 swift build -c release
 mkdir -p build
 swiftc -O tools/brightness.swift -o build/ultron-brightness  # used by the backend's quick actions
+swiftc -O tools/ultronctl.swift -o build/ultronctl  # device control and local data (0.8-0.8.2); run by the backend
 APP=build/Ultron.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
@@ -28,6 +29,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>Ultron listens to your voice when the mic is on.</string>
   <key>NSLocationUsageDescription</key><string>Ultron uses your city for weather and local questions.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Ultron uses your city for weather and local questions.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Ultron reads your calendar to answer questions like "what's my next meeting".</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Ultron reads and adds reminders when you ask.</string>
+  <key>NSContactsUsageDescription</key><string>Ultron looks up a contact's number or email when you ask.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Ultron reads Mail and Notes and controls apps when you ask.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Ultron turns Bluetooth on and off when you ask.</string>
   <key>UltronRepoPath</key><string>$REPO</string>
 </dict>
 </plist>

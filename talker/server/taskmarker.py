@@ -16,6 +16,7 @@ from pipecat.processors.frameworks.rtvi import RTVIServerMessageFrame
 import gate
 import mac_actions
 import personality
+import tools  # registers the 0.8-0.8.2 tools into mac_actions
 from tasks import report_message
 
 MOODS = {"calm", "slow", "cold", "amused", "quick"}
@@ -30,8 +31,8 @@ CLAIM = re.compile(r"\b(send(ing)?( out)? (a|the|another|my|some|two|three) (uni
                    r"(a|one|two|three) units? (are |is )?out|units? (are |is )?out|dispatch\w*|"
                    r"deploy\w*|delegat\w*|on it|give it a (moment|second|minute)|"
                    r"i'?ll (check|look|find|get|see)|checking|looking into)\b", re.I)
-# Quitting or closing an app is a unit's job, but talkers write a Mac marker for it anyway ("Quit Safari." gave
-# [mac: open Safari] on every model in the 0.7.3 benchmark). Such a marker starts a task with the user's words instead.
+# Talkers write [mac: open Safari] for "Quit Safari." (every model in the 0.7.3 benchmark). For a quit or close
+# request, an open or unknown Mac marker runs the quit tool on the user's own words, or starts a unit if they don't parse.
 QUIT = re.compile(r"\b(quit|close|kill|exit|force[- ]quit)\b", re.I)
 # Whole-utterance phrases that put Ultron to sleep: the mic mutes until the user wakes it (space or a click).
 # Whole utterance only, so "how do I stop a process" is still a normal question.
@@ -142,6 +143,20 @@ def mac_note(said, cmd, result):
 MAC_CLAIM = re.compile(r"\b(volume|brightness)\b\D{0,25}?\b(\d{1,3})\b", re.I)
 
 
+async def run_asked(cmd, said, ui, note, push):
+    """A Mac change that asks first (quit an app, Wi-Fi or Bluetooth off): the bubble shows the request, the user
+    answers by click or voice, then it runs and the result is said. Runs as its own task, so the pipeline keeps
+    moving (the voice answer has to get through)."""
+    if not await tools.approve(*cmd):
+        await push(TTSSpeakFrame("[quick] Left it."))
+        await note(f"(Note, not from the user: the Mac action [mac: {cmd[0]} {cmd[1]}] was not approved, so nothing ran.)")
+        return
+    result = await asyncio.to_thread(mac_actions.run, *cmd)
+    await ui(mac_msg(cmd, result).data)
+    await note(mac_note(said, cmd, result))
+    await push(TTSSpeakFrame("[quick] " + result))
+
+
 class ControlWords(FrameProcessor):
     """Whole-utterance commands that never reach the talker. Sits between STT and the user context aggregator.
     'Shut down', 'go offline', 'stop'...: Ultron says one line and the page mutes the mic.
@@ -181,6 +196,14 @@ class ControlWords(FrameProcessor):
             return await self.push_frame(frame, direction)
         last = self.last if time.monotonic() - self.last_at < FOLLOW_SECS else None
         quick = mac_actions.parse_quick(frame.text, last)
+        if quick and mac_actions.needs_ask(*quick):  # a change that asks first; the answer comes through here, so don't block
+            logger.info(f"Quick action heard ({frame.text.strip()!r}): {quick}, asking first")
+            async def note(text):
+                await self.push_frame(LLMMessagesAppendFrame([{"role": "user", "content": text}], run_llm=False))
+            async def ui(data):
+                await self.push_frame(RTVIServerMessageFrame(data=data))
+            asyncio.create_task(run_asked(quick, frame.text.strip(), ui, note, self.push_frame))
+            return
         if quick:  # no model: run it now, say the confirmation
             logger.info(f"Quick action heard ({frame.text.strip()!r}): {quick}")
             result = await asyncio.to_thread(mac_actions.run, *quick)
@@ -257,14 +280,21 @@ class TaskMarker(FrameProcessor):
                 cmd = mac_actions.parse_marker(value)
                 said = last_user_words(self.context.get_messages()) if self.context else ""
                 if (not cmd or cmd[0] == "open") and QUIT.search(said):
-                    logger.warning(f"[mac: {value}] for {said!r}: quitting is a unit's job, sending one")
-                    await self._handle([("task", said.strip())])
-                    continue
+                    own = mac_actions.parse_quick(said)
+                    if not (own and own[0] == "quit"):
+                        logger.warning(f"[mac: {value}] for {said!r}: not a quit I can parse, sending a unit")
+                        await self._handle([("task", said.strip())])
+                        continue
+                    logger.warning(f"[mac: {value}] for {said!r}: running {own} instead")
+                    cmd = own
                 if not cmd:
                     logger.warning(f"Unknown [mac: {value}] marker ignored")
                     mac_actions._log("unknown", value, "rejected")
                     continue
                 self.mac_ran = True
+                if mac_actions.needs_ask(*cmd):  # a change that asks first: wait for the answer off the pipeline
+                    asyncio.create_task(run_asked(cmd, "", self._ui, self._note, self.push_frame))
+                    continue
                 result = await asyncio.to_thread(mac_actions.run, *cmd)
                 await self._ui(mac_msg(cmd, result).data)
                 await self._note(mac_note("", cmd, result))
@@ -519,7 +549,7 @@ if __name__ == "__main__":  # self-check for the marker filter
     for said, want in [("volume 30", ("volume", "30")), ("set the volume to 30", ("volume", "30")), ("turn it down", ("volume", "down")),
                        ("unmute", ("volume", "unmute")), ("dark mode", ("appearance", "dark")), ("brightness 50 percent", ("brightness", "50")),
                        ("next song", ("media", "next")), ("open Safari", ("open", "Safari")), ("turn off the screen", ("screen", "off")),
-                       ("how do I open a terminal", None), ("pause the download in my browser", None), ("what's the weather", None)]:
+                       ("how do I open a terminal", None), ("pause the download in my browser", None), ("what's the weather", ("weather", "today"))]:
         assert mac_actions.parse_quick(said) == want, (said, mac_actions.parse_quick(said))
     assert control_phrase("mute") is None and mac_actions.parse_quick("mute") == ("volume", "mute")  # plain "mute" is the volume
     f = MarkerFilter()
@@ -548,12 +578,24 @@ if __name__ == "__main__":  # self-check for the marker filter
         assert not any("[mac" in getattr(fr, "text", "") for fr in spoken)  # markers never reach speech
         assert tm.runner.started and "too bright" in tm.runner.started[0]  # only the unmarked claim started a task (4th reply)
         # "Quit Safari." with an open (or unknown) Mac marker: a unit goes, nothing is opened.
+        # A quit request with an open (or odd) Mac marker: the quit tool runs on the user's words, after the user's
+        # yes (faked here); nothing is opened and no unit goes. A quit it can't parse still sends a unit.
+        asked, real_approve = [], tools.approve
+        async def yes(action, value, unit="Ultron"): asked.append((action, value)); return True
+        tools.approve = yes
         for said, reply in [("Quit Safari.", "[quick] Closing. [mac: open Safari]"), ("close Notes", "[quick] On it. [mac: quit Notes]")]:
             Ctx.get_messages = lambda self, said=said: [{"role": "user", "content": said}]
             tm.runner.started, n = [], len(calls)
             await tm.process_frame(LLMTextFrame(reply), FrameDirection.DOWNSTREAM)
             await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
-            assert tm.runner.started == [said] and len(calls) == n, (said, tm.runner.started, calls[n:])
+            await asyncio.sleep(0.05)  # the approval runs as its own task
+            app = said.split()[-1].strip(".")
+            assert not tm.runner.started and calls[n:] == [("quit", app)] and asked[-1] == ("quit", app), (said, tm.runner.started, calls[n:])
+        Ctx.get_messages = lambda self: [{"role": "user", "content": "quit while you're ahead"}]
+        tm.runner.started = []
+        await tm.process_frame(LLMTextFrame("[quick] Sure. [mac: open Chess]"), FrameDirection.DOWNSTREAM)
+        await tm.process_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+        tools.approve = real_approve
         Ctx.get_messages = lambda self: [{"role": "user", "content": "it's too bright in here"}]
         cw, out = ControlWords(), []
         async def cpush(frame, direction=None): out.append(frame)

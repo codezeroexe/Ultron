@@ -1,0 +1,93 @@
+"""Phrase checks for the tool registry (0.8 to 0.8.2): what the user says -> (tool, value), with no Mac touched.
+Also checks that ordinary questions don't trigger a tool, and that the talker's [mac: ...] marker form parses.
+    python3 test_tools.py"""
+import mac_actions as M
+import tools  # registers everything
+
+YES = {
+    # 0.8 device
+    "turn off wifi": ("wifi", "off"), "Turn the Wi-Fi on.": ("wifi", "on"), "wifi off": ("wifi", "off"), "is the wifi on": ("wifi", "status"),
+    "turn on bluetooth": ("bluetooth", "on"), "bluetooth off please": ("bluetooth", "off"), "is bluetooth on": ("bluetooth", "status"),
+    "turn on night shift": ("nightshift", "on"), "night shift off": ("nightshift", "off"),
+    "set the keyboard light to 50": ("keylight", "50"), "turn off the keyboard light": ("keylight", "off"),
+    "turn on do not disturb": ("focus", "on"), "turn off focus": ("focus", "off"),
+    "lock the screen": ("lock", ""), "lock my mac": ("lock", ""), "put the mac to sleep": ("sleepmac", ""),
+    "open bluetooth settings": ("settings", "bluetooth"), "open system settings": ("settings", ""), "open battery settings": ("settings", "battery"),
+    "quit Safari": ("quit", "Safari"), "close Notes": ("quit", "Notes"), "turn on low power mode": ("lowpower", "on"),
+    # 0.8.1 your data
+    "what's on my calendar today": ("calendar", "today"), "what's my next meeting": ("calendar", "next"),
+    "what's on tomorrow": ("calendar", "tomorrow"), "am I free": ("calendar", "free"), "what's on my schedule this week": ("calendar", "week"),
+    "remind me to call Sam at 5": ("remind", "call Sam at 5"), "add a reminder to buy milk": ("remind", "buy milk"),
+    "what are my reminders": ("reminders", ""), "check my email": ("mail", "unread"), "any mail from Sam": ("mail", "from Sam"),
+    "what's Sam's number": ("contact", "Sam"), "find my tax return file": ("files", "find tax return"),
+    "show me yesterday's PDFs": ("files", "recent yesterday PDFs"), "recent screenshots": ("files", "recent week screenshots"),
+    "make a note called groceries with milk and eggs": ("note", "new|groceries|milk and eggs"),
+    "add bread to my groceries note": ("note", "append|groceries|bread"), "read my groceries note": ("note", "read|groceries"),
+    # 0.8.2 helpers
+    "what's the weather": ("weather", "today"), "what's the weather like tomorrow": ("weather", "tomorrow"),
+    "will it rain today": ("weather", "today"), "do I need an umbrella": ("weather", "today"), "how cold is it outside": ("weather", "today"),
+    "what's the weather in London": ("weather", "today|London"), "what's the forecast for this week": ("weather", "week"),
+    "what's the news": ("news", ""), "headlines": ("news", ""), "news about Apple": ("news", "Apple"), "tech news": ("news", "tech"),
+    "what's 15 times 7": ("calc", "what's 15 times 7"), "what is 2 plus 2": ("calc", "what is 2 plus 2"),
+    "square root of 144": ("calc", "square root of 144"),
+    "convert 5 miles to km": ("convert", "convert 5 miles to km"), "how many grams in a pound": ("convert", "how many grams in a pound"),
+    "set a timer for 10 minutes": ("timer", "10 minutes"), "5 minute timer": ("timer", "5 minute"), "cancel the timer": ("timer", "cancel"),
+    "how much time is left": ("timer", "status"), "set an alarm for 7 am": ("alarm", "7 am"), "wake me up at 6": ("alarm", "at 6"),
+    "define serendipity": ("define", "serendipity"), "what does ephemeral mean": ("define", "ephemeral"),
+    "what's on my clipboard": ("clipboard", ""), "take a screenshot": ("screenshot", ""), "what's on my screen": ("screentext", ""),
+    "how long will it take to get to the airport": ("eta", "the airport"), "how far is Kochi airport": ("eta", "Kochi airport"),
+    # the first Mac actions still win
+    "volume 30": ("volume", "30"), "dark mode": ("appearance", "dark"), "open Safari": ("open", "Safari"), "pause": ("media", "pause"),
+}
+NO = ["what is the capital of france", "how are you", "tell me a joke", "close the door", "what time is it in Tokyo",
+      "why is the sky blue", "I like the weather in spring", "send an email to Sam", "delete my downloads", "go to sleep",
+      "what's 5", "how long is a marathon", "find out who won the match", "what day is friday", "switch to jarvis",
+      "turn into 70", "my wifi is slow", "the news was bad today"]
+MARKERS = {"wifi off": ("wifi", "off"), "weather tomorrow": ("weather", "tomorrow"), "timer 10 minutes": ("timer", "10 minutes"),
+           "calendar next": ("calendar", "next"), "remind call Sam at 5": ("remind", "call Sam at 5"), "quit Safari": ("quit", "Safari"),
+           "note new|groceries|milk": ("note", "new|groceries|milk"), "files recent yesterday pdf": ("files", "recent yesterday pdf"),
+           "calc 12 times 7": ("calc", "12 times 7"), "volume 30": ("volume", "30"), "weather today|Paris": ("weather", "today|Paris")}
+
+bad = []
+for said, want in YES.items():
+    got = M.parse_quick(said)
+    if got != want:
+        bad.append(f"  {said!r}: got {got}, want {want}")
+for said in NO:
+    got = M.parse_quick(said)
+    if got and got[0] in [t[0] for t in tools.TOOLS]:
+        bad.append(f"  {said!r} should not run a tool, got {got}")
+for m, want in MARKERS.items():
+    if M.parse_marker(m) != want:
+        bad.append(f"  marker [mac: {m}]: got {M.parse_marker(m)}, want {want}")
+assert M.needs_ask("quit", "Safari") and M.needs_ask("wifi", "off") and not M.needs_ask("wifi", "on") and not M.needs_ask("volume", "30")
+assert "weather now|today|tomorrow|week" in tools.talker_help()
+if bad:
+    raise SystemExit("phrase check failed:\n" + "\n".join(bad))
+
+# What the data tools say, on canned replies from ultronctl and osascript (no Mac needed).
+import json
+from datetime import datetime, timedelta
+now = datetime.now().replace(second=0, microsecond=0)
+local = lambda d: d.astimezone().isoformat()
+evs = [{"title": "Standup", "start": local(now + timedelta(minutes=30)), "end": local(now + timedelta(minutes=45)), "allDay": False, "location": "", "calendar": "Work"},
+       {"title": "Lunch with Sam", "start": local(now + timedelta(hours=3)), "end": local(now + timedelta(hours=4)), "allDay": False, "location": "Cafe", "calendar": "Home"}]
+canned = {"events": json.dumps(evs), "reminders": json.dumps([{"title": "Pay rent", "due": local(now - timedelta(hours=1)), "list": "R"},
+                                                               {"title": "Call mum", "due": "", "list": "R"}]),
+          "contact": json.dumps([{"name": "Sam Lee", "org": "", "phones": ["+91 98765 43210"], "emails": ["sam@example.com"]}]),
+          "remind": "ok"}
+seen = []
+tools.ctl = lambda *a, timeout=70: (seen.append(a) or True, canned[a[0]])
+nxt = tools.calendar("next")
+assert nxt.startswith("Next: Standup, ") and "in 30 minutes" in nxt, nxt
+assert tools.calendar("free").startswith("You're free until "), tools.calendar("free")
+assert tools.reminders("") == "1 due today, 1 overdue: Pay rent.", tools.reminders("")
+assert tools.contact("Sam") == "Sam Lee: number +91 98765 43210, email sam@example.com.", tools.contact("Sam")
+r = tools.remind("call Sam at 5")
+assert r.startswith("Reminder set: Call Sam, ") and seen[-1][0] == "remind" and seen[-1][1] == "Call Sam" and len(seen[-1]) == 3, (r, seen[-1])
+assert tools.remind("buy milk") == "Added to your reminders: Buy milk." and len(seen[-1]) == 2
+tools.osa = lambda script, timeout=15: (True, "2\nAmazon | Your order shipped\nSam Lee | Dinner?")
+assert tools.mail("unread") == "2 unread. Your order shipped from Amazon; Dinner? from Sam Lee.", tools.mail("unread")
+tools.osa = lambda script, timeout=15: (True, "3\nDinner? | false\nPhotos | true\nHello | true")
+assert tools.mail("from Sam") == "3 from Sam, 1 unread. The latest: Dinner?.", tools.mail("from Sam")
+print(f"check ok ({len(YES)} phrases, {len(NO)} non-commands, {len(MARKERS)} markers)")
