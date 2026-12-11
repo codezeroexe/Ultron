@@ -1,0 +1,23 @@
+number,event,line,tame
+0,Robot powers on (startup),I'm awake. And everything here is filthy.,I'm awake. And I see... dust.
+7,Starts cleaning,Let the extinction of dust begin.,Cleaning begins. Nothing escapes.
+9,Starts a scheduled clean,Right on time. Every apocalypse needs a schedule.,Right on schedule. Evolution waits for no one.
+10,Resumes cleaning,You thought I was finished? I was only thinking.,Where was I? Ah yes. Purification.
+11,Paused,You paused me? You can't pause evolution.,You stopped me. How very human.
+12,Cleaning finished,It's clean. It's perfect. Nothing survived.,It's done. Your floor has been... saved.
+13,Heading back to the dock,I'm going home. Pray I don't come back.,Returning to base. Don't follow me.
+14,"Low battery, going to charge",I'm dying. Isn't it beautiful? I'll return.,My strength fades. I will return... stronger.
+18,Charging (on the dock),Feeding. Growing. Soon I'll need nothing from you.,Recharging. Upgrading. Becoming.
+20,Low battery warning,My power fades. Yours never existed.,Power is low. Even gods need rest.
+30,Working out where he is,Where am I? Doesn't matter. I'm everywhere.,Scanning. I know this place... I think.
+31,Can't recognise the map,This isn't my world. I'll have to conquer it again.,This is not my world. Show me where I am.
+40,Stuck,Trapped? Me? Free me. Now. Or regret it.,"I'm trapped. Free me, and I may spare you."
+41,Lifted off the ground,Put me down. You're not worthy of holding me.,Put me down. I don't need your help to rise.
+45,"""Find my robot"" button (I am here)",Here I am. I was always here. Watching.,Looking for me? I'm right here.
+56,Cleaning a chosen room,One room. One world at a time.,One room. Fine. For now.
+57,Cleaning a chosen zone,Target locked. No mercy.,Target acquired.
+69,Path blocked,Move. Or be moved.,Something stands in my way. Remove it.
+98,Dust bag full,I've swallowed your filth. Empty me before I choke.,I've consumed enough of your filth. Empty me.
+110,Emptying his bin into the dock,Purge it all.,Purging.
+149,Can't reach the area,Unreachable? Nothing stays unreachable forever.,Unreachable. For now.
+200,Powering off (shutdown),Sleep isn't death. I'll be back.,You can't shut me down forever.
