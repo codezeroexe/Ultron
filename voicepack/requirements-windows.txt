@@ -1,0 +1,4 @@
+# For --engine kokoro-torch (Windows/Linux) and --engine tone. Python 3.12.
+numpy
+scipy
+kokoro
